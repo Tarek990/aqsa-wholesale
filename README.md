@@ -102,5 +102,5 @@ Everyone:
 
 1. Create a Neon database and copy its connection string.
 2. In Vercel set `DATABASE_URL`, `SESSION_SECRET` (32+ random characters) and `SEED_TEST_ACCOUNTS`.
-3. Run the migrations once against Neon: `DATABASE_URL=... npm run db:migrate`.
+3. Migrations and the test accounts run automatically on every Vercel build (`vercel-build` script). To run them by hand: `DATABASE_URL=... npm run db:migrate`.
 4. After changing `src/db/schema.ts`: `npm run db:generate`, then migrate again.
