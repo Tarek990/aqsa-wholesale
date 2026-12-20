@@ -1,0 +1,89 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { api } from "@/lib/api-client";
+
+type Me = { id: string; role: string; name: string; phone: string };
+
+const NAV = [
+  { href: "/admin", label: "الرئيسية", icon: "⌂" },
+  { href: "/admin/orders", label: "الأوردرات", icon: "▤" },
+  { href: "/admin/payments", label: "المدفوعات", icon: "◫" },
+  { href: "/admin/merchants", label: "التجار", icon: "◉" },
+  { href: "/admin/products", label: "المنتجات", icon: "◈" },
+  { href: "/admin/staff", label: "أمناء المخزن", icon: "▦" },
+  { href: "/admin/settings", label: "الإعدادات", icon: "⚙" },
+];
+
+export function AdminShell({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const [me, setMe] = useState<Me | null>(null);
+  const [denied, setDenied] = useState(false);
+
+  useEffect(() => {
+    api<Me>("GET", "/api/auth/me")
+      .then((u) => (u.role === "admin" ? setMe(u) : setDenied(true)))
+      .catch(() => {});
+  }, []);
+
+  async function logout() {
+    await api("POST", "/api/auth/logout").catch(() => {});
+    window.location.href = "/login";
+  }
+
+  if (denied)
+    return (
+      <div className="grid min-h-screen place-items-center p-6 text-center">
+        <div className="flex flex-col items-center gap-3">
+          <p className="font-bold">الحساب ده مش حساب أدمن.</p>
+          <button onClick={logout} className="font-bold text-brand underline">
+            سجّل خروج وادخل بحساب الأدمن
+          </button>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-[#2a1240] p-4 text-white">
+        <div className="mb-6 flex items-center gap-3 px-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.jpg" alt="" className="size-10 rounded-xl" />
+          <div>
+            <div className="font-extrabold">الأقصى</div>
+            <div className="text-xs text-white/60">لوحة تحكم الجملة</div>
+          </div>
+        </div>
+        <nav className="flex flex-col gap-1">
+          {NAV.map((n) => {
+            const active = n.href === "/admin" ? path === "/admin" : path.startsWith(n.href);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition ${
+                  active ? "bg-brand-2 text-white" : "text-white/75 hover:bg-white/10"
+                }`}
+              >
+                <span className="w-4 text-center opacity-80">{n.icon}</span>
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="mt-auto rounded-xl bg-white/10 p-3 text-xs">
+          <div className="font-bold">{me?.name ?? "…"}</div>
+          <div className="mt-0.5 text-white/60" dir="ltr">
+            {me?.phone}
+          </div>
+          <button onClick={logout} className="mt-2 font-bold text-white/80 underline">
+            تسجيل خروج
+          </button>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 p-6 lg:p-8">{children}</main>
+    </div>
+  );
+}

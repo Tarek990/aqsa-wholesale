@@ -1,0 +1,183 @@
+"use client";
+
+import { useState } from "react";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead } from "@/components/ui";
+import { PasswordDialog } from "@/components/password-dialog";
+import { api, ApiClientError } from "@/lib/api-client";
+import { useData } from "@/lib/use-data";
+
+type Staff = { id: string; name: string; phone: string; active: boolean; lastLoginAt: string | null };
+
+export default function StaffPage() {
+  const { data, loading, error, reload } = useData<Staff[]>("/api/admin/staff");
+  const [form, setForm] = useState<Staff | "new" | null>(null);
+  const [act, setAct] = useState<{ kind: "suspend" | "delete" | "password"; s: Staff } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+
+  const done = (msg: string) => {
+    setAct(null);
+    setForm(null);
+    setBusy(false);
+    setErr(null);
+    setFlash(msg);
+    reload();
+  };
+
+  async function run(path: string, method: string, msg: string) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(method, path);
+      done(msg);
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageHead
+        title="أمناء المخزن"
+        sub="الحسابات اللي بتجهز الأوردرات"
+        action={<Button onClick={() => setForm("new")}>+ إضافة أمين مخزن</Button>}
+      />
+      {flash && (
+        <div className="mb-4">
+          <Alert tone="ok">{flash}</Alert>
+        </div>
+      )}
+      <Card className="overflow-x-auto">
+        {loading && !data ? (
+          <Loading />
+        ) : error ? (
+          <Empty>{error}</Empty>
+        ) : !data?.length ? (
+          <Empty>لسه مفيش أمناء مخزن.</Empty>
+        ) : (
+          <table className="t">
+            <thead>
+              <tr>
+                <th style={{ width: "30%" }}>الاسم</th>
+                <th>الموبايل</th>
+                <th>الحالة</th>
+                <th style={{ width: "34%" }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((s) => (
+                <tr key={s.id}>
+                  <td className="font-bold">{s.name}</td>
+                  <td className="num" dir="ltr" style={{ textAlign: "right" }}>
+                    {s.phone}
+                  </td>
+                  <td>{s.active ? <Chip tone="ok">مفعّل</Chip> : <Chip tone="muted">موقوف</Chip>}</td>
+                  <td>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Button size="sm" onClick={() => setForm(s)}>
+                        تعديل
+                      </Button>
+                      <Button size="sm" kind="ghost" onClick={() => setAct({ kind: "password", s })}>
+                        باسورد
+                      </Button>
+                      {s.active ? (
+                        <Button size="sm" kind="ghost" onClick={() => setAct({ kind: "suspend", s })}>
+                          إيقاف
+                        </Button>
+                      ) : (
+                        <Button size="sm" kind="soft" onClick={() => run(`/api/admin/staff/${s.id}/activate`, "POST", `اتفعّل ${s.name}.`)}>
+                          تفعيل
+                        </Button>
+                      )}
+                      <Button size="sm" kind="ghost" className="!text-bad" onClick={() => setAct({ kind: "delete", s })}>
+                        حذف
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      {form && <StaffForm initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={done} />}
+      {act?.kind === "password" && (
+        <PasswordDialog path={`/api/admin/staff/${act.s.id}/password`} name={act.s.name} onClose={() => setAct(null)} onDone={done} />
+      )}
+      <Confirm
+        open={act?.kind === "suspend"}
+        title={`إيقاف ${act?.s.name}؟`}
+        confirmText="أيوه، أوقفه"
+        busy={busy}
+        error={err}
+        onCancel={() => (setAct(null), setErr(null))}
+        onConfirm={() => act && run(`/api/admin/staff/${act.s.id}/suspend`, "POST", `اتوقف ${act.s.name}.`)}
+        body={<p>مش هيقدر يدخل لحد ما تفعّله تاني. أي أوردر كان بيجهزه هيرجع «جديد» عشان أمين مخزن تاني ياخده.</p>}
+      />
+      <Confirm
+        open={act?.kind === "delete"}
+        title={`حذف ${act?.s.name}؟`}
+        confirmText="أيوه، احذفه"
+        busy={busy}
+        error={err}
+        onCancel={() => (setAct(null), setErr(null))}
+        onConfirm={() => act && run(`/api/admin/staff/${act.s.id}`, "DELETE", `اتحذف ${act.s.name}.`)}
+        body={<p>الحذف نهائي. لو جهّز أوردرات قبل كده مش هيتحذف، واعمله إيقاف بداله.</p>}
+      />
+    </>
+  );
+}
+
+function StaffForm({ initial, onClose, onSaved }: { initial: Staff | null; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [f, setF] = useState({ name: initial?.name ?? "", phone: initial?.phone ?? "", password: "" });
+  const [err, setErr] = useState<string | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    setFields({});
+    try {
+      if (initial) await api("PATCH", `/api/admin/staff/${initial.id}`, { name: f.name, phone: f.phone });
+      else await api("POST", "/api/admin/staff", f);
+      onSaved(initial ? `اتحفظ ${f.name}.` : `اتضاف ${f.name}.`);
+    } catch (e) {
+      const ae = e as ApiClientError;
+      setErr(ae.message);
+      setFields(ae.fields ?? {});
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open title={initial ? `تعديل ${initial.name}` : "إضافة أمين مخزن"} onClose={onClose}>
+      <form onSubmit={save} className="flex flex-col gap-4">
+        <Field label="الاسم" error={fields.name}>
+          <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+        </Field>
+        <Field label="رقم الموبايل" error={fields.phone} hint="ده اللي هيدخل بيه.">
+          <Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" className="text-left" required />
+        </Field>
+        {!initial && (
+          <Field label="الباسورد" error={fields.password} hint="6 حروف على الأقل.">
+            <Input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} dir="ltr" className="text-left" required minLength={6} />
+          </Field>
+        )}
+        {err && <Alert>{err}</Alert>}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy}>
+            {busy ? "بيتحفظ…" : "حفظ"}
+          </Button>
+          <Button type="button" kind="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

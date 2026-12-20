@@ -1,0 +1,66 @@
+"use client";
+
+// Small fetch wrapper for the dashboard. Throws ApiClientError with the Arabic message from the server.
+export class ApiClientError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public fields?: Record<string, string>,
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T = unknown>(method: string, path: string, data?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: data !== undefined ? { "content-type": "application/json" } : undefined,
+      body: data !== undefined ? JSON.stringify(data) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiClientError(0, "مفيش اتصال بالسيرفر. اتأكد من النت.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/login")) {
+      window.location.href = "/login";
+    }
+    throw new ApiClientError(res.status, body?.error?.message ?? "حصلت مشكلة.", body?.error?.fields);
+  }
+  return body?.data as T;
+}
+
+export const egp = (n: number | null | undefined) =>
+  n == null ? "—" : `${n.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
+
+// Uploads one image (already compressed) and returns its id.
+export async function uploadImage(blob: Blob): Promise<{ id: string; url: string }> {
+  const form = new FormData();
+  form.append("file", blob, "photo.jpg");
+  let res: Response;
+  try {
+    res = await fetch("/api/uploads", { method: "POST", body: form });
+  } catch {
+    throw new ApiClientError(0, "مفيش اتصال بالسيرفر. اتأكد من النت.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiClientError(res.status, body?.error?.message ?? "الصورة ما اترفعتش.");
+  return body.data;
+}
+
+export const dateAr = (d: string | Date | null | undefined) =>
+  d ? new Date(d).toLocaleDateString("ar-EG", { day: "numeric", month: "long" }) : "";
+export const timeAgoAr = (d: string | Date) => {
+  const s = (Date.now() - new Date(d).getTime()) / 1000;
+  if (s < 60) return "دلوقتي";
+  if (s < 3600) return `من ${Math.floor(s / 60).toLocaleString("ar-EG")} دقيقة`;
+  if (s < 86400) return `من ${Math.floor(s / 3600).toLocaleString("ar-EG")} ساعة`;
+  if (s < 172800) return "امبارح";
+  return dateAr(d);
+};
+
+// Order numbers and counts without thousands separators: #١٠٠٤
+export const num = (n: number | null | undefined) => (n == null ? "" : n.toLocaleString("ar-EG", { useGrouping: false }));

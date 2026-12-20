@@ -1,26 +1,84 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-cairo), system-ui, sans-serif;
+  --color-brand: #46206a;
+  --color-brand-2: #5e2b8c;
+  --color-ink: #1f1a2b;
+  --color-muted: #6b6478;
+  --color-line: #dcd5e6;
+  --color-soft: #f6f3f9;
+  --color-soft-2: #ece7f1;
+  --color-ok: #0f6b63;
+  --color-ok-bg: #e3f4f1;
+  --color-bad: #8a3b3b;
+  --color-bad-bg: #fbe9e9;
+  --color-warn: #7a5600;
+  --color-warn-bg: #fff4d6;
+  --color-teal: #0f6b63;
+  --color-teal-2: #0f5c55;
+  --color-teal-bg: #e8f3f1;
+  --color-teal-line: #d3dcdb;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f6f3f9;
+  color: #1f1a2b;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Data tables used across the dashboard */
+.t {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.t th {
+  text-align: start;
+  font-weight: 700;
+  color: #6b6478;
+  font-size: 13px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #dcd5e6;
+  white-space: nowrap;
+}
+.t td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #ece7f1;
+  vertical-align: middle;
+}
+.t tr:last-child td {
+  border-bottom: 0;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Mobile apps (merchant / storekeeper) */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 8px);
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
 }

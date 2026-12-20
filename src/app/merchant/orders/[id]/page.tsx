@@ -1,0 +1,176 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { use, useState } from "react";
+import { Box, Center, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
+import { Confirm } from "@/components/ui";
+import { api, ApiClientError, dateAr, egp, num } from "@/lib/api-client";
+import { useData } from "@/lib/use-data";
+import { useMerchant } from "../../shell";
+import { StatusPill } from "../../status";
+
+type Line = { id: string; productId: string; productName: string; size: string | null; unit: UnitKey; qtyOrdered: number; qtyPrepared: number | null; price: number; net: number; total: number };
+type Order = {
+  id: string;
+  number: number;
+  status: "new" | "preparing" | "prepared" | "cancelled";
+  displayStatus: string;
+  notes: string | null;
+  createdAt: string;
+  cancelReason: string | null;
+  invoiceImageUrl: string | null;
+  canEdit: boolean;
+  estimatedTotal: number;
+  finalTotal: number | null;
+  paid: number;
+  remaining: number | null;
+  lines: Line[];
+};
+
+export default function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ placed?: string }> }) {
+  const { id } = use(params);
+  const { placed } = use(searchParams);
+  const router = useRouter();
+  const { setCart, reloadHome } = useMerchant();
+  const { data: o, error, reload } = useData<Order>(`/api/merchant/orders/${id}`);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [showInvoice, setShowInvoice] = useState(false);
+
+  if (error) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><Center>{error}</Center></>;
+  if (!o) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><Center>جاري التحميل…</Center></>;
+
+  const prepared = o.status === "prepared";
+
+  function edit() {
+    if (!o) return;
+    setCart({ lines: o.lines.map((l) => ({ productId: l.productId, unit: l.unit, qty: l.qtyOrdered })), editingOrderId: o.id, editingNumber: o.number, notes: o.notes ?? "" });
+    router.push("/merchant/cart");
+  }
+  async function cancel() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api("POST", `/api/merchant/orders/${id}/cancel`);
+      setCancelOpen(false);
+      reload();
+      reloadHome();
+    } catch (e) {
+      setErr((e as ApiClientError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <MobileHeader title={`أوردر #${num(o.number)}`} back="/merchant/orders" />
+      <div className="flex flex-col gap-3 p-4">
+        {placed && (
+          <Note tone="ok">
+            <strong>{placed === "edited" ? "التعديل اتحفظ." : "الأوردر اتبعت للمخزن."}</strong> هيوصلك إشعار أول ما يتجهز بالمطلوب منك.
+          </Note>
+        )}
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-muted">{dateAr(o.createdAt)}</span>
+          <StatusPill s={o.displayStatus} />
+        </div>
+        {o.canEdit && (
+          <div className="flex flex-col gap-2.5 rounded-2xl bg-soft-2 p-3.5">
+            <span className="text-sm leading-relaxed text-brand">المخزن لسه ما بدأش يجهز الأوردر، فتقدر تعدّله أو تلغيه.</span>
+            <div className="flex gap-2.5">
+              <MBtn className="h-[46px] text-[15px]" onClick={edit}>
+                تعديل الأوردر
+              </MBtn>
+              <MBtn kind="danger" className="h-[46px] text-[15px]" onClick={() => setCancelOpen(true)}>
+                إلغاء الأوردر
+              </MBtn>
+            </div>
+          </div>
+        )}
+        {o.status === "preparing" && <Note tone="teal">المخزن بيجهز الأوردر دلوقتي، فمبقاش ينفع يتعدّل أو يتلغي.</Note>}
+        {o.status === "cancelled" && <Note tone="bad">الأوردر اتلغى{o.cancelReason ? `: ${o.cancelReason}` : "."}</Note>}
+        {o.notes && <Note tone="brand">ملاحظتك: {o.notes}</Note>}
+
+        {o.lines.map((l) => {
+          let state = "مستني التجهيز",
+            color = "text-muted";
+          if (prepared) {
+            const q = l.qtyPrepared ?? 0;
+            if (q === 0) [state, color] = ["ما اتجهزش · اتلغى من الأوردر", "text-bad"];
+            else if (q < l.qtyOrdered) [state, color] = [`اتجهز ${qtyAr(q, l.unit)} بس`, "text-warn"];
+            else [state, color] = ["اتجهز بالكامل", "text-ok"];
+          } else if (o.status === "cancelled") state = "ملغي";
+          return (
+            <Box key={l.id} className="flex justify-between gap-2.5 px-3.5 py-3">
+              <div className="flex flex-col gap-0.5">
+                <strong className="text-[15px]">{l.productName}</strong>
+                <span className="text-[13px] text-muted">
+                  طلبت {qtyAr(l.qtyOrdered, l.unit)} · {egp(l.net)} للوحدة
+                </span>
+                <span className={`text-[13px] font-bold ${color}`}>{state}</span>
+              </div>
+              <strong className="text-[15px] whitespace-nowrap text-brand-2">{egp(l.total)}</strong>
+            </Box>
+          );
+        })}
+
+        {!prepared && o.status !== "cancelled" && (
+          <Box className="flex justify-between p-4 text-[15px]">
+            <span className="text-muted">الإجمالي التقريبي</span>
+            <strong>{egp(o.estimatedTotal)}</strong>
+          </Box>
+        )}
+
+        {prepared && (
+          <>
+            {o.invoiceImageUrl && (
+              <Box className="flex flex-col gap-2 p-3.5">
+                <span className="text-sm font-bold">صورة فاتورة التجهيز</span>
+                {showInvoice ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={o.invoiceImageUrl} alt="فاتورة التجهيز" className="w-full rounded-xl border border-soft-2" />
+                ) : (
+                  <button onClick={() => setShowInvoice(true)} className="h-11 rounded-xl bg-soft text-sm font-bold text-brand">
+                    اعرض الصورة اللي أمين المخزن رفعها
+                  </button>
+                )}
+              </Box>
+            )}
+            <Box className="flex flex-col gap-2 p-4 text-[15px]">
+              <div className="flex justify-between">
+                <span className="text-muted">قيمة اللي اتجهز بعد الخصم</span>
+                <strong>{egp(o.finalTotal)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">اتدفع واتأكد</span>
+                <span className="text-ok">{egp(o.paid)}</span>
+              </div>
+              <div className="flex justify-between border-t border-dashed border-line pt-2 text-lg font-extrabold">
+                <span>الباقي عليك</span>
+                <span className="text-brand-2">{egp(o.remaining)}</span>
+              </div>
+            </Box>
+            {!!o.remaining && o.remaining > 0 && (
+              <Link href="/merchant/pay" className="grid h-[52px] place-items-center rounded-2xl bg-brand-2 text-base font-bold text-white">
+                ادفع وارفع الوصل
+              </Link>
+            )}
+          </>
+        )}
+      </div>
+      <Confirm
+        open={cancelOpen}
+        title={`إلغاء أوردر #${num(o.number)}`}
+        body="متأكد إنك عايز تلغي الأوردر؟ المخزن مش هيجهزه."
+        confirmText="أيوه، الغيه"
+        busy={busy}
+        error={err}
+        onConfirm={cancel}
+        onCancel={() => setCancelOpen(false)}
+      />
+    </>
+  );
+}

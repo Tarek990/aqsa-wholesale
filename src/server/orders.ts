@@ -1,0 +1,508 @@
+import "server-only";
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { getDb } from "@/db";
+import {
+  categories,
+  merchantProductDiscounts,
+  merchantProfiles,
+  orderLines,
+  orders,
+  payments,
+  products,
+  users,
+} from "@/db/schema";
+import { errors } from "@/lib/http";
+import { applyDiscount, toPct, toPounds } from "@/lib/money";
+import { optionalText, uuid } from "@/lib/validation";
+import { activeStorekeeperIds, adminIds, audit, notify, type Exec } from "./common";
+import { claimUpload } from "./uploads";
+
+export type Unit = "piece" | "pack" | "carton";
+export type OrderStatus = "new" | "preparing" | "prepared" | "cancelled";
+const UNIT_AR: Record<Unit, string> = { piece: "قطعة", pack: "باكو", carton: "كرتونة" };
+
+type ProductRow = typeof products.$inferSelect;
+
+export const unitPrice = (p: ProductRow, u: Unit) => (u === "carton" ? p.cartonPrice : u === "pack" ? p.packPrice : p.piecePrice);
+// Minimum quantity per unit. The admin sets it in packs.
+export const minQty = (p: ProductRow, u: Unit) => (u === "pack" ? p.minPacks : u === "piece" ? p.minPacks * p.piecesPerPack : 1);
+const qtyLabel = (q: number, u: Unit) => `${q} ${UNIT_AR[u]}`;
+
+/* ───────────── Merchant helpers ───────────── */
+
+async function merchantInfo(db: Exec, merchantId: string) {
+  const [m] = await db
+    .select({ discountBp: merchantProfiles.discountBp, creditLimit: merchantProfiles.creditLimit })
+    .from(merchantProfiles)
+    .where(eq(merchantProfiles.userId, merchantId));
+  const special = await db
+    .select({ productId: merchantProductDiscounts.productId, discountBp: merchantProductDiscounts.discountBp })
+    .from(merchantProductDiscounts)
+    .where(eq(merchantProductDiscounts.merchantId, merchantId));
+  return {
+    discountBp: m?.discountBp ?? 0,
+    creditLimit: m?.creditLimit ?? null,
+    special: new Map(special.map((s) => [s.productId, s.discountBp])),
+  };
+}
+
+// What the merchant owes right now: prepared orders minus approved payments (piasters).
+export async function merchantBalance(db: Exec, merchantId: string) {
+  const res = await db.execute(
+    sql`select
+      coalesce((select sum(${orders.finalTotal}) from ${orders} where ${orders.merchantId} = ${merchantId} and ${orders.status} = 'prepared'), 0)::bigint as due,
+      coalesce((select sum(${payments.amount}) from ${payments} where ${payments.merchantId} = ${merchantId} and ${payments.status} = 'approved'), 0)::bigint as paid,
+      coalesce((select sum(${payments.amount}) from ${payments} where ${payments.merchantId} = ${merchantId} and ${payments.status} = 'pending'), 0)::bigint as pending`,
+  );
+  const row = (res as unknown as { rows: Record<string, unknown>[] }).rows[0];
+  const due = Number(row.due),
+    paid = Number(row.paid),
+    pending = Number(row.pending);
+  return { due, paid, pending, balance: due - paid };
+}
+
+/* ───────────── Catalogue for the merchant (with his prices) ───────────── */
+
+export async function merchantCatalog(merchantId: string) {
+  const db = await getDb();
+  const info = await merchantInfo(db, merchantId);
+  const cats = await db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(asc(categories.sortOrder), asc(categories.name));
+  const rows = await db
+    .select({ p: products, categoryName: categories.name })
+    .from(products)
+    .innerJoin(categories, eq(categories.id, products.categoryId))
+    .where(eq(products.visible, true))
+    .orderBy(asc(categories.sortOrder), asc(products.name));
+  const usedCats = new Set(rows.map((r) => r.p.categoryId));
+  return {
+    discountPct: toPct(info.discountBp),
+    categories: cats.filter((c) => usedCats.has(c.id)),
+    products: rows.map(({ p, categoryName }) => {
+      const sp = info.special.get(p.id);
+      const bp = sp ?? info.discountBp;
+      const unit = (u: Unit) => ({
+        price: toPounds(unitPrice(p, u)),
+        net: toPounds(applyDiscount(unitPrice(p, u), bp)),
+        min: minQty(p, u),
+      });
+      return {
+        id: p.id,
+        name: p.name,
+        size: p.size,
+        imageUrl: p.imageUrl,
+        categoryId: p.categoryId,
+        categoryName,
+        piecesPerPack: p.piecesPerPack,
+        packsPerCarton: p.packsPerCarton,
+        minPacks: p.minPacks,
+        discountPct: toPct(bp),
+        specialDiscount: sp != null,
+        units: { carton: unit("carton"), pack: unit("pack"), piece: unit("piece") },
+      };
+    }),
+  };
+}
+
+/* ───────────── Placing / editing / cancelling orders (merchant) ───────────── */
+
+export const orderInput = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: uuid,
+        unit: z.enum(["piece", "pack", "carton"]),
+        qty: z.number().int("الكمية لازم تكون رقم صحيح.").positive("الكمية لازم تكون أكبر من صفر.").max(100000),
+      }),
+    )
+    .min(1, "السلة فاضية.")
+    .max(200),
+  notes: optionalText,
+});
+export type OrderInput = z.infer<typeof orderInput>;
+
+// Merges duplicates, checks every product and minimum, and prices each line.
+async function priceLines(db: Exec, merchantId: string, input: OrderInput) {
+  const merged = new Map<string, { productId: string; unit: Unit; qty: number }>();
+  for (const it of input.items) {
+    const k = `${it.productId}:${it.unit}`;
+    const cur = merged.get(k);
+    merged.set(k, { ...it, qty: (cur?.qty ?? 0) + it.qty });
+  }
+  const ids = [...new Set([...merged.values()].map((i) => i.productId))];
+  const prods = await db.select().from(products).where(inArray(products.id, ids));
+  const byId = new Map(prods.map((p) => [p.id, p]));
+  const info = await merchantInfo(db, merchantId);
+  const lines = [...merged.values()].map((it) => {
+    const p = byId.get(it.productId);
+    if (!p || !p.visible) throw errors.badRequest("في منتج في السلة مبقاش متاح. شيله وجرّب تاني.");
+    const min = minQty(p, it.unit);
+    if (it.qty < min) throw errors.badRequest(`أقل كمية من «${p.name}» هي ${qtyLabel(min, it.unit)}.`);
+    const bp = info.special.get(p.id) ?? info.discountBp;
+    return { productId: p.id, productName: p.name, unit: it.unit, qtyOrdered: it.qty, unitPrice: unitPrice(p, it.unit), discountBp: bp };
+  });
+  const total = lines.reduce((a, l) => a + applyDiscount(l.unitPrice, l.discountBp) * l.qtyOrdered, 0);
+  return { lines, total, info };
+}
+
+async function assertCanOrder(db: Exec, merchantId: string, creditLimit: number | null) {
+  if (creditLimit == null) return;
+  const { balance } = await merchantBalance(db, merchantId);
+  if (balance >= creditLimit)
+    throw errors.conflict(
+      `الحساب وصل لأقصى مبلغ مسموح (${toPounds(creditLimit).toLocaleString("en-US")} ج.م). سدّد جزء من اللي عليك عشان تقدر تطلب تاني.`,
+    );
+}
+
+export async function placeOrder(merchantId: string, merchantName: string, input: OrderInput) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const { lines, total, info } = await priceLines(tx, merchantId, input);
+    await assertCanOrder(tx, merchantId, info.creditLimit);
+    const [o] = await tx
+      .insert(orders)
+      .values({ merchantId, estimatedTotal: total, notes: input.notes ?? null })
+      .returning({ id: orders.id, number: orders.number });
+    await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: o.id })));
+    await notify(tx, await activeStorekeeperIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر فيه ${lines.length} صنف. محتاج يتجهز.`, `/store/orders/${o.id}`);
+    await notify(tx, await adminIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر بقيمة تقريبية ${toPounds(total).toLocaleString("en-US")} ج.م.`, `/admin/orders`);
+    return { id: o.id, number: o.number };
+  });
+}
+
+async function ownOrder(db: Exec, merchantId: string, id: string) {
+  const [o] = await db.select().from(orders).where(and(eq(orders.id, id), eq(orders.merchantId, merchantId)));
+  if (!o) throw errors.notFound("الأوردر");
+  return o;
+}
+
+const tooLate = () => errors.conflict("المخزن بدأ يجهز الأوردر ده، فمينفعش يتعدل أو يتلغي دلوقتي.");
+
+export async function editOrder(merchantId: string, merchantName: string, id: string, input: OrderInput) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    // Lock the row so a storekeeper can't start it while we edit.
+    await tx.execute(sql`select 1 from ${orders} where ${orders.id} = ${id} for update`);
+    const o = await ownOrder(tx, merchantId, id);
+    if (o.status !== "new") throw tooLate();
+    const { lines, total } = await priceLines(tx, merchantId, input);
+    await tx.delete(orderLines).where(eq(orderLines.orderId, id));
+    await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: id })));
+    await tx.update(orders).set({ estimatedTotal: total, notes: input.notes ?? null }).where(eq(orders.id, id));
+    await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. بص على الأصناف الجديدة.`, `/store/orders/${id}`);
+    return { id, number: o.number };
+  });
+}
+
+export async function cancelOwnOrder(merchantId: string, merchantName: string, id: string) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${orders} where ${orders.id} = ${id} for update`);
+    const o = await ownOrder(tx, merchantId, id);
+    if (o.status === "cancelled") return { ok: true };
+    if (o.status !== "new") throw tooLate();
+    await tx.update(orders).set({ status: "cancelled", cancelledAt: new Date(), cancelledBy: merchantId, cancelReason: "التاجر لغاه" }).where(eq(orders.id, id));
+    await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتلغى`, `${merchantName} لغى الأوردر. متجهزوش.`, `/store/orders/${id}`);
+    return { ok: true };
+  });
+}
+
+/* ───────────── Reading orders ───────────── */
+
+const lineNet = (l: { unitPrice: number; discountBp: number }) => applyDiscount(l.unitPrice, l.discountBp);
+
+// Payments are for the whole account, not one order. To show "paid / partly paid" per order,
+// approved payments are applied to prepared orders from the oldest to the newest.
+async function paidPerOrder(db: Exec, merchantId: string) {
+  const prepared = await db
+    .select({ id: orders.id, total: orders.finalTotal })
+    .from(orders)
+    .where(and(eq(orders.merchantId, merchantId), eq(orders.status, "prepared")))
+    .orderBy(asc(orders.preparedAt), asc(orders.number));
+  let { paid } = await merchantBalance(db, merchantId);
+  const out = new Map<string, number>();
+  for (const o of prepared) {
+    const take = Math.min(paid, o.total ?? 0);
+    out.set(o.id, take);
+    paid -= take;
+  }
+  return out;
+}
+
+function displayStatus(status: OrderStatus, lines: { qtyOrdered: number; qtyPrepared: number | null }[], due: number, paid: number) {
+  if (status !== "prepared") return status;
+  if (due > 0 && paid >= due) return "paid";
+  if (due === 0) return "empty"; // nothing was available
+  if (paid > 0) return "part_paid";
+  return lines.some((l) => (l.qtyPrepared ?? 0) < l.qtyOrdered) ? "prepared_partial" : "prepared";
+}
+
+export async function merchantOrders(merchantId: string) {
+  const db = await getDb();
+  const list = await db.select().from(orders).where(eq(orders.merchantId, merchantId)).orderBy(desc(orders.number));
+  const ids = list.map((o) => o.id);
+  const lines = ids.length ? await db.select().from(orderLines).where(inArray(orderLines.orderId, ids)) : [];
+  const paidMap = await paidPerOrder(db, merchantId);
+  return list.map((o) => {
+    const ls = lines.filter((l) => l.orderId === o.id);
+    const due = o.finalTotal ?? 0;
+    const paid = paidMap.get(o.id) ?? 0;
+    return {
+      id: o.id,
+      number: o.number,
+      status: o.status,
+      displayStatus: displayStatus(o.status, ls, due, paid),
+      lineCount: ls.length,
+      amount: toPounds(o.status === "prepared" ? due : o.estimatedTotal),
+      remaining: o.status === "prepared" ? toPounds(Math.max(0, due - paid)) : null,
+      createdAt: o.createdAt,
+    };
+  });
+}
+
+export async function merchantOrder(merchantId: string, id: string) {
+  const db = await getDb();
+  const o = await ownOrder(db, merchantId, id);
+  const ls = await db.select().from(orderLines).where(eq(orderLines.orderId, id));
+  const prods = ls.length ? await db.select({ id: products.id, size: products.size }).from(products).where(inArray(products.id, ls.map((l) => l.productId))) : [];
+  const paid = (await paidPerOrder(db, merchantId)).get(id) ?? 0;
+  const due = o.finalTotal ?? 0;
+  return {
+    id: o.id,
+    number: o.number,
+    status: o.status,
+    displayStatus: displayStatus(o.status, ls, due, paid),
+    notes: o.notes,
+    createdAt: o.createdAt,
+    preparedAt: o.preparedAt,
+    cancelledAt: o.cancelledAt,
+    cancelReason: o.cancelReason,
+    invoiceImageUrl: o.invoiceImageUrl,
+    canEdit: o.status === "new",
+    estimatedTotal: toPounds(o.estimatedTotal),
+    finalTotal: o.finalTotal == null ? null : toPounds(due),
+    paid: toPounds(paid),
+    remaining: o.status === "prepared" ? toPounds(Math.max(0, due - paid)) : null,
+    lines: ls.map((l) => ({
+      id: l.id,
+      productId: l.productId,
+      productName: l.productName,
+      size: prods.find((p) => p.id === l.productId)?.size ?? null,
+      unit: l.unit,
+      qtyOrdered: l.qtyOrdered,
+      qtyPrepared: l.qtyPrepared,
+      price: toPounds(l.unitPrice),
+      net: toPounds(lineNet(l)),
+      discountPct: toPct(l.discountBp),
+      total: toPounds(lineNet(l) * (o.status === "prepared" ? (l.qtyPrepared ?? 0) : l.qtyOrdered)),
+    })),
+  };
+}
+
+/* ───────────── Storekeeper (no prices at all) ───────────── */
+
+export async function storeOrders(status: "new" | "preparing" | "prepared") {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: orders.id,
+      number: orders.number,
+      status: orders.status,
+      createdAt: orders.createdAt,
+      preparingStartedAt: orders.preparingStartedAt,
+      preparedAt: orders.preparedAt,
+      merchantName: users.name,
+      shopName: merchantProfiles.shopName,
+      preparedByName: sql<string | null>`(select ${users.name} from ${users} where ${users.id} = ${orders.preparedBy})`,
+      lineCount: sql<number>`(select count(*) from ${orderLines} where ${orderLines.orderId} = ${orders.id})::int`,
+    })
+    .from(orders)
+    .innerJoin(users, eq(users.id, orders.merchantId))
+    .leftJoin(merchantProfiles, eq(merchantProfiles.userId, orders.merchantId))
+    .where(eq(orders.status, status))
+    .orderBy(status === "prepared" ? desc(orders.preparedAt) : asc(orders.number))
+    .limit(status === "prepared" ? 100 : 500);
+  const counts = await db
+    .select({ status: orders.status, n: sql<number>`count(*)::int` })
+    .from(orders)
+    .where(inArray(orders.status, ["new", "preparing"]))
+    .groupBy(orders.status);
+  return {
+    counts: {
+      new: Number(counts.find((c) => c.status === "new")?.n ?? 0),
+      preparing: Number(counts.find((c) => c.status === "preparing")?.n ?? 0),
+    },
+    orders: rows.map((r) => ({ ...r, lineCount: Number(r.lineCount) })),
+  };
+}
+
+export async function storeOrder(id: string) {
+  const db = await getDb();
+  const [o] = await db
+    .select({
+      id: orders.id,
+      number: orders.number,
+      status: orders.status,
+      notes: orders.notes,
+      createdAt: orders.createdAt,
+      preparingStartedAt: orders.preparingStartedAt,
+      preparedAt: orders.preparedAt,
+      invoiceImageUrl: orders.invoiceImageUrl,
+      cancelReason: orders.cancelReason,
+      merchantName: users.name,
+      shopName: merchantProfiles.shopName,
+      preparedBy: orders.preparedBy,
+    })
+    .from(orders)
+    .innerJoin(users, eq(users.id, orders.merchantId))
+    .leftJoin(merchantProfiles, eq(merchantProfiles.userId, orders.merchantId))
+    .where(eq(orders.id, id));
+  if (!o) throw errors.notFound("الأوردر");
+  const ls = await db
+    .select({
+      id: orderLines.id,
+      productName: orderLines.productName,
+      size: products.size,
+      unit: orderLines.unit,
+      qtyOrdered: orderLines.qtyOrdered,
+      qtyPrepared: orderLines.qtyPrepared,
+      piecesPerPack: products.piecesPerPack,
+      packsPerCarton: products.packsPerCarton,
+    })
+    .from(orderLines)
+    .innerJoin(products, eq(products.id, orderLines.productId))
+    .where(eq(orderLines.orderId, id))
+    .orderBy(asc(orderLines.productName));
+  const preparedByName = o.preparedBy
+    ? ((await db.select({ name: users.name }).from(users).where(eq(users.id, o.preparedBy)))[0]?.name ?? null)
+    : null;
+  return { ...o, preparedByName, lines: ls };
+}
+
+export async function startPreparing(storekeeperId: string, id: string) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${orders} where ${orders.id} = ${id} for update`);
+    const [o] = await tx.select().from(orders).where(eq(orders.id, id));
+    if (!o) throw errors.notFound("الأوردر");
+    if (o.status === "preparing" && o.preparedBy === storekeeperId) return { ok: true };
+    if (o.status === "cancelled") throw errors.conflict("الأوردر ده اتلغى.");
+    if (o.status !== "new") throw errors.conflict("الأوردر ده حد تاني بدأ يجهزه أو خلص.");
+    await tx.update(orders).set({ status: "preparing", preparedBy: storekeeperId, preparingStartedAt: new Date() }).where(eq(orders.id, id));
+    await notify(tx, [o.merchantId], `بدأنا نجهز أوردر #${o.number}`, "المخزن بدأ يجهز الأوردر، فمبقاش ينفع يتعدل أو يتلغي.", `/merchant/orders/${id}`);
+    return { ok: true };
+  });
+}
+
+export const finishInput = z.object({
+  lines: z.array(z.object({ lineId: uuid, qtyPrepared: z.number().int().min(0) })).min(1),
+  invoiceImageId: uuid.optional(),
+});
+
+export async function finishPreparing(storekeeperId: string, id: string, input: z.infer<typeof finishInput>) {
+  const db = await getDb();
+  const invoiceUrl = input.invoiceImageId ? await claimUpload(storekeeperId, input.invoiceImageId, "invoice") : null;
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${orders} where ${orders.id} = ${id} for update`);
+    const [o] = await tx.select().from(orders).where(eq(orders.id, id));
+    if (!o) throw errors.notFound("الأوردر");
+    if (o.status !== "preparing") throw errors.conflict(o.status === "prepared" ? "الأوردر ده اتأكد تجهيزه قبل كده." : "لازم تدوس «بدء التجهيز» الأول.");
+    const ls = await tx.select().from(orderLines).where(eq(orderLines.orderId, id));
+    const given = new Map(input.lines.map((l) => [l.lineId, l.qtyPrepared]));
+    if (ls.some((l) => !given.has(l.id)) || given.size !== ls.length) throw errors.badRequest("لازم تكتب الكمية اللي اتجهزت لكل صنف.");
+    let total = 0;
+    for (const l of ls) {
+      const q = given.get(l.id)!;
+      if (q > l.qtyOrdered) throw errors.badRequest(`«${l.productName}»: اللي اتجهز أكتر من المطلوب.`);
+      total += lineNet(l) * q;
+      await tx.update(orderLines).set({ qtyPrepared: q }).where(eq(orderLines.id, l.id));
+    }
+    await tx
+      .update(orders)
+      .set({ status: "prepared", finalTotal: total, preparedAt: new Date(), preparedBy: storekeeperId, invoiceImageUrl: invoiceUrl })
+      .where(eq(orders.id, id));
+    const full = ls.filter((l) => given.get(l.id) === l.qtyOrdered).length;
+    const none = ls.filter((l) => given.get(l.id) === 0);
+    const parts = [`اتجهز ${full} من ${ls.length} صنف بالكامل.`];
+    if (none.length) parts.push(`ما اتجهزش: ${none.map((l) => l.productName).join("، ")}.`);
+    parts.push(`المطلوب منك ${toPounds(total).toLocaleString("en-US")} ج.م.`);
+    await notify(tx, [o.merchantId], `أوردر #${o.number} اتجهز`, parts.join(" "), `/merchant/orders/${id}`);
+    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتجهز`, `القيمة النهائية ${toPounds(total).toLocaleString("en-US")} ج.م.`, `/admin/orders`);
+    return { ok: true, finalTotal: toPounds(total) };
+  });
+}
+
+/* ───────────── Admin ───────────── */
+
+export async function adminOrders(opts: { status?: OrderStatus; q?: string }) {
+  const db = await getDb();
+  const conds = [];
+  if (opts.status) conds.push(eq(orders.status, opts.status));
+  if (opts.q) {
+    const n = Number(opts.q.replace(/^#/, ""));
+    conds.push(
+      or(
+        ilike(users.name, `%${opts.q}%`),
+        ilike(merchantProfiles.shopName, `%${opts.q}%`),
+        ...(Number.isInteger(n) && n > 0 ? [eq(orders.number, n)] : []),
+      ),
+    );
+  }
+  const rows = await db
+    .select({
+      id: orders.id,
+      number: orders.number,
+      status: orders.status,
+      createdAt: orders.createdAt,
+      preparedAt: orders.preparedAt,
+      estimatedTotal: orders.estimatedTotal,
+      finalTotal: orders.finalTotal,
+      merchantId: orders.merchantId,
+      merchantName: users.name,
+      shopName: merchantProfiles.shopName,
+      lineCount: sql<number>`(select count(*) from ${orderLines} where ${orderLines.orderId} = ${orders.id})::int`,
+    })
+    .from(orders)
+    .innerJoin(users, eq(users.id, orders.merchantId))
+    .leftJoin(merchantProfiles, eq(merchantProfiles.userId, orders.merchantId))
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(orders.number))
+    .limit(300);
+  return rows.map((r) => ({
+    ...r,
+    lineCount: Number(r.lineCount),
+    estimatedTotal: toPounds(r.estimatedTotal),
+    finalTotal: r.finalTotal == null ? null : toPounds(r.finalTotal),
+  }));
+}
+
+export async function adminOrder(id: string) {
+  const db = await getDb();
+  const [o] = await db.select({ merchantId: orders.merchantId }).from(orders).where(eq(orders.id, id));
+  if (!o) throw errors.notFound("الأوردر");
+  const detail = await merchantOrder(o.merchantId, id);
+  const s = await storeOrder(id);
+  return { ...detail, merchantId: o.merchantId, merchantName: s.merchantName, shopName: s.shopName, preparedByName: s.preparedByName };
+}
+
+export const adminCancelInput = z.object({ reason: optionalText });
+
+export async function adminCancelOrder(adminId: string, id: string, reason: string | null | undefined) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${orders} where ${orders.id} = ${id} for update`);
+    const [o] = await tx.select().from(orders).where(eq(orders.id, id));
+    if (!o) throw errors.notFound("الأوردر");
+    if (o.status === "cancelled") return { ok: true };
+    if (o.status === "prepared") throw errors.conflict("الأوردر اتجهز خلاص، فمينفعش يتلغي.");
+    await tx
+      .update(orders)
+      .set({ status: "cancelled", cancelledAt: new Date(), cancelledBy: adminId, cancelReason: reason || "الإدارة لغته" })
+      .where(eq(orders.id, id));
+    await notify(tx, [o.merchantId], `أوردر #${o.number} اتلغى`, `الإدارة لغت الأوردر.${reason ? ` السبب: ${reason}` : ""}`, `/merchant/orders/${id}`);
+    const sk = o.status === "preparing" && o.preparedBy ? [o.preparedBy] : await activeStorekeeperIds(tx);
+    await notify(tx, sk, `أوردر #${o.number} اتلغى`, "الإدارة لغت الأوردر. متجهزوش.", `/store/orders/${id}`);
+    await audit(tx, adminId, "cancel", "order", id, { number: o.number, reason });
+    return { ok: true };
+  });
+}

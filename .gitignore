@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local database & secrets
+/.data
+.env*
+!.env.example
+
+# personal notes with passwords
+/TEST_ACCOUNTS.md

@@ -1,0 +1,68 @@
+import "server-only";
+import { eq, or } from "drizzle-orm";
+import { getDb } from "@/db";
+import { orders, payments, uploads } from "@/db/schema";
+import type { SessionUser } from "@/lib/auth";
+import { errors } from "@/lib/http";
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
+
+export const fileUrl = (id: string) => `/api/files/${id}`;
+export const fileIdFromUrl = (url: string | null) => url?.match(/^\/api\/files\/([0-9a-f-]{36})$/)?.[1] ?? null;
+
+// Saves an image sent as multipart form-data (field "file").
+export async function saveUpload(user: SessionUser, req: Request) {
+  const kind = user.role === "merchant" ? "receipt" : user.role === "storekeeper" ? "invoice" : null;
+  if (!kind) throw errors.forbidden();
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    throw errors.badRequest("ابعت الصورة في حقل file.");
+  }
+  const file = form.get("file");
+  if (!(file instanceof File)) throw errors.badRequest("ابعت الصورة في حقل file.");
+  if (!ALLOWED.includes(file.type)) throw errors.badRequest("الملف لازم يكون صورة (JPG أو PNG أو WEBP).");
+  if (file.size > MAX_BYTES) throw errors.badRequest("الصورة أكبر من 5 ميجا.");
+  const buf = Buffer.from(await file.arrayBuffer());
+  const db = await getDb();
+  const [row] = await db
+    .insert(uploads)
+    .values({ ownerId: user.id, kind, mime: file.type, size: buf.length, data: buf.toString("base64") })
+    .returning({ id: uploads.id });
+  return { id: row.id, url: fileUrl(row.id) };
+}
+
+// An upload id given in a request must belong to the caller and not be used already.
+export async function claimUpload(ownerId: string, id: string, kind: "receipt" | "invoice") {
+  const db = await getDb();
+  const [u] = await db.select({ ownerId: uploads.ownerId, kind: uploads.kind }).from(uploads).where(eq(uploads.id, id));
+  if (!u || u.ownerId !== ownerId || u.kind !== kind) throw errors.badRequest("الصورة مش موجودة. ارفعها تاني.");
+  const url = fileUrl(id);
+  const [used] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.invoiceImageUrl, url))
+    .union(db.select({ id: payments.id }).from(payments).where(eq(payments.receiptImageUrl, url)));
+  if (used) throw errors.conflict("الصورة دي اتستخدمت قبل كده.");
+  return url;
+}
+
+// Who may see an image: admin always; the uploader; storekeepers see invoices;
+// the merchant sees the invoice photo of his own order.
+export async function readUpload(user: SessionUser, id: string) {
+  const db = await getDb();
+  const [u] = await db.select().from(uploads).where(eq(uploads.id, id));
+  if (!u) throw errors.notFound("الصورة");
+  let ok = user.role === "admin" || u.ownerId === user.id || (user.role === "storekeeper" && u.kind === "invoice");
+  if (!ok && user.role === "merchant" && u.kind === "invoice") {
+    const [o] = await db
+      .select({ merchantId: orders.merchantId })
+      .from(orders)
+      .where(or(eq(orders.invoiceImageUrl, fileUrl(id))));
+    ok = o?.merchantId === user.id;
+  }
+  if (!ok) throw errors.notFound("الصورة");
+  return { mime: u.mime, bytes: Buffer.from(u.data, "base64") };
+}

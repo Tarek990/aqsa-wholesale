@@ -1,0 +1,387 @@
+"use client";
+
+import { useState } from "react";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
+import { api, ApiClientError, egp } from "@/lib/api-client";
+import { useData } from "@/lib/use-data";
+
+type Category = { id: string; name: string; sortOrder: number; productCount: number };
+type Product = {
+  id: string;
+  name: string;
+  categoryId: string;
+  categoryName: string | null;
+  size: string | null;
+  imageUrl: string | null;
+  piecePrice: number;
+  packPrice: number;
+  cartonPrice: number;
+  piecesPerPack: number;
+  packsPerCarton: number;
+  minPacks: number;
+  visible: boolean;
+};
+
+export default function ProductsPage() {
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
+  const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(cat ? { categoryId: cat } : {}) }).toString();
+  const products = useData<Product[]>(`/api/admin/products${qs ? `?${qs}` : ""}`);
+  const cats = useData<Category[]>("/api/admin/categories");
+  const [form, setForm] = useState<Product | "new" | null>(null);
+  const [showCats, setShowCats] = useState(false);
+  const [del, setDel] = useState<Product | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+
+  const reloadAll = () => {
+    products.reload();
+    cats.reload();
+  };
+
+  async function toggle(p: Product) {
+    await api("PATCH", `/api/admin/products/${p.id}`, { visible: !p.visible });
+    setFlash(p.visible ? `${p.name} اتخفى من التجار.` : `${p.name} بقى ظاهر للتجار.`);
+    products.reload();
+  }
+
+  async function remove() {
+    if (!del) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await api("DELETE", `/api/admin/products/${del.id}`);
+      setFlash(`اتحذف ${del.name}.`);
+      setDel(null);
+      reloadAll();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  }
+
+  const noCats = cats.data && cats.data.length === 0;
+
+  return (
+    <>
+      <PageHead
+        title="المنتجات"
+        sub="الأسعار هنا قبل خصم التاجر. أي تعديل في السعر بيتطبق على الأوردرات الجديدة بس."
+        action={
+          <div className="flex gap-2">
+            <Button kind="ghost" onClick={() => setShowCats(true)}>
+              الأقسام
+            </Button>
+            <Button onClick={() => setForm("new")} disabled={!!noCats} title={noCats ? "ضيف قسم الأول" : undefined}>
+              + إضافة منتج
+            </Button>
+          </div>
+        }
+      />
+      {noCats && (
+        <div className="mb-4">
+          <Alert tone="warn">
+            قبل ما تضيف منتجات لازم يبقى في قسم واحد على الأقل.{" "}
+            <button className="underline" onClick={() => setShowCats(true)}>
+              ضيف قسم
+            </button>
+          </Alert>
+        </div>
+      )}
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Input placeholder="بحث باسم المنتج" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Select value={cat} onChange={(e) => setCat(e.target.value)} className="max-w-48">
+          <option value="">كل الأقسام</option>
+          {cats.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      {flash && (
+        <div className="mb-4">
+          <Alert tone="ok">{flash}</Alert>
+        </div>
+      )}
+      <Card className="overflow-x-auto">
+        {products.loading && !products.data ? (
+          <Loading />
+        ) : products.error ? (
+          <Empty>{products.error}</Empty>
+        ) : !products.data?.length ? (
+          <Empty>{q || cat ? "مفيش نتايج." : "لسه مفيش منتجات."}</Empty>
+        ) : (
+          <table className="t">
+            <thead>
+              <tr>
+                <th style={{ width: "24%" }}>المنتج</th>
+                <th>القسم</th>
+                <th>القطعة</th>
+                <th>الباكو</th>
+                <th>الكرتونة</th>
+                <th>أقل طلب</th>
+                <th>الحالة</th>
+                <th style={{ width: "20%" }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.data.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <div className="font-bold">{p.name}</div>
+                    <div className="text-xs text-muted">
+                      {p.size ? `${p.size} · ` : ""}
+                      الباكو {p.piecesPerPack} قطعة · الكرتونة {p.packsPerCarton} باكو
+                    </div>
+                  </td>
+                  <td>{p.categoryName}</td>
+                  <td className="num">{egp(p.piecePrice)}</td>
+                  <td className="num">{egp(p.packPrice)}</td>
+                  <td className="num">{egp(p.cartonPrice)}</td>
+                  <td className="num">{p.minPacks} باكو</td>
+                  <td>{p.visible ? <Chip tone="ok">ظاهر</Chip> : <Chip tone="muted">مخفي</Chip>}</td>
+                  <td>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Button size="sm" onClick={() => setForm(p)}>
+                        تعديل
+                      </Button>
+                      <Button size="sm" kind="ghost" onClick={() => toggle(p)}>
+                        {p.visible ? "إخفاء" : "إظهار"}
+                      </Button>
+                      <Button size="sm" kind="ghost" className="!text-bad" onClick={() => setDel(p)}>
+                        حذف
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      {form && cats.data && (
+        <ProductForm
+          initial={form === "new" ? null : form}
+          categories={cats.data}
+          onClose={() => setForm(null)}
+          onSaved={(msg) => {
+            setForm(null);
+            setFlash(msg);
+            reloadAll();
+          }}
+        />
+      )}
+      {showCats && (
+        <CategoriesDialog
+          categories={cats.data ?? []}
+          onClose={() => setShowCats(false)}
+          onChanged={reloadAll}
+        />
+      )}
+      <Confirm
+        open={!!del}
+        title={`حذف ${del?.name}؟`}
+        confirmText="أيوه، احذفه"
+        busy={busy}
+        error={err}
+        onCancel={() => (setDel(null), setErr(null))}
+        onConfirm={remove}
+        body={<p>الحذف نهائي. لو المنتج اتطلب في أوردرات قبل كده مش هيتحذف، واخفيه بدل الحذف.</p>}
+      />
+    </>
+  );
+}
+
+function ProductForm({
+  initial,
+  categories,
+  onClose,
+  onSaved,
+}: {
+  initial: Product | null;
+  categories: Category[];
+  onClose: () => void;
+  onSaved: (msg: string) => void;
+}) {
+  const s = (n: number | undefined) => (n == null ? "" : String(n));
+  const [f, setF] = useState({
+    name: initial?.name ?? "",
+    categoryId: initial?.categoryId ?? categories[0]?.id ?? "",
+    size: initial?.size ?? "",
+    piecePrice: s(initial?.piecePrice),
+    packPrice: s(initial?.packPrice),
+    cartonPrice: s(initial?.cartonPrice),
+    piecesPerPack: s(initial?.piecesPerPack),
+    packsPerCarton: s(initial?.packsPerCarton),
+    minPacks: s(initial?.minPacks ?? 1),
+    visible: initial?.visible ?? true,
+  });
+  const [err, setErr] = useState<string | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    setFields({});
+    const payload = {
+      name: f.name,
+      categoryId: f.categoryId,
+      size: f.size,
+      piecePrice: num(f.piecePrice),
+      packPrice: num(f.packPrice),
+      cartonPrice: num(f.cartonPrice),
+      piecesPerPack: num(f.piecesPerPack),
+      packsPerCarton: num(f.packsPerCarton),
+      minPacks: num(f.minPacks),
+      visible: f.visible,
+    };
+    try {
+      if (initial) await api("PATCH", `/api/admin/products/${initial.id}`, payload);
+      else await api("POST", "/api/admin/products", payload);
+      onSaved(initial ? `اتحفظ ${f.name}.` : `اتضاف ${f.name}.`);
+    } catch (e) {
+      const ae = e as ApiClientError;
+      setErr(ae.message);
+      setFields(ae.fields ?? {});
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open title={initial ? `تعديل ${initial.name}` : "إضافة منتج"} onClose={onClose} wide>
+      <form onSubmit={save} className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <Field label="اسم المنتج" error={fields.name}>
+              <Input value={f.name} onChange={set("name")} required />
+            </Field>
+          </div>
+          <Field label="المقاس (اختياري)" error={fields.size}>
+            <Input value={f.size} onChange={set("size")} placeholder="مثلًا A4" />
+          </Field>
+          <Field label="القسم" error={fields.categoryId}>
+            <Select value={f.categoryId} onChange={set("categoryId")} required>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="عدد القطع في الباكو" error={fields.piecesPerPack}>
+            <Input type="number" min={1} step={1} value={f.piecesPerPack} onChange={set("piecesPerPack")} required />
+          </Field>
+          <Field label="عدد البواكي في الكرتونة" error={fields.packsPerCarton}>
+            <Input type="number" min={1} step={1} value={f.packsPerCarton} onChange={set("packsPerCarton")} required />
+          </Field>
+          <Field label="سعر القطعة (ج.م)" error={fields.piecePrice}>
+            <Input type="number" min={0} step="0.01" value={f.piecePrice} onChange={set("piecePrice")} required />
+          </Field>
+          <Field label="سعر الباكو (ج.م)" error={fields.packPrice}>
+            <Input type="number" min={0} step="0.01" value={f.packPrice} onChange={set("packPrice")} required />
+          </Field>
+          <Field label="سعر الكرتونة (ج.م)" error={fields.cartonPrice}>
+            <Input type="number" min={0} step="0.01" value={f.cartonPrice} onChange={set("cartonPrice")} required />
+          </Field>
+          <Field label="أقل طلب (بالباكو)" error={fields.minPacks}>
+            <Input type="number" min={1} step={1} value={f.minPacks} onChange={set("minPacks")} required />
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-sm font-bold">
+          <input type="checkbox" className="size-4 accent-brand" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} />
+          ظاهر للتجار
+        </label>
+        <p className="text-xs text-muted">الخصم بيتحدد من صفحة التجار، لكل تاجر نسبته، ومعاها خصم خاص لمنتجات معيّنة لو حبيت.</p>
+        {err && <Alert>{err}</Alert>}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy}>
+            {busy ? "بيتحفظ…" : initial ? "حفظ التعديلات" : "إضافة المنتج"}
+          </Button>
+          <Button type="button" kind="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function CategoriesDialog({ categories, onClose, onChanged }: { categories: Category[]; onClose: () => void; onChanged: () => void }) {
+  const [name, setName] = useState("");
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  async function run(fn: () => Promise<unknown>) {
+    setErr(null);
+    try {
+      await fn();
+      onChanged();
+      return true;
+    } catch (e) {
+      setErr((e as Error).message);
+      return false;
+    }
+  }
+
+  return (
+    <Modal open title="الأقسام" onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <form
+          className="flex gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await run(() => api("POST", "/api/admin/categories", { name, sortOrder: categories.length }))) setName("");
+          }}
+        >
+          <Input placeholder="اسم قسم جديد" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Button type="submit">إضافة</Button>
+        </form>
+        {err && <Alert>{err}</Alert>}
+        <div className="flex flex-col divide-y divide-soft-2 rounded-xl border border-line">
+          {categories.length === 0 && <div className="p-4 text-center text-sm text-muted">مفيش أقسام لسه.</div>}
+          {categories.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 p-3">
+              {editId === c.id ? (
+                <>
+                  <Input value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus />
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      if (await run(() => api("PATCH", `/api/admin/categories/${c.id}`, { name: editName }))) setEditId(null);
+                    }}
+                  >
+                    حفظ
+                  </Button>
+                  <Button size="sm" kind="ghost" onClick={() => setEditId(null)}>
+                    إلغاء
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <div className="flex-1">
+                    <span className="font-bold">{c.name}</span>
+                    <span className="ms-2 text-xs text-muted">{c.productCount} منتج</span>
+                  </div>
+                  <Button size="sm" kind="ghost" onClick={() => (setEditId(c.id), setEditName(c.name))}>
+                    تعديل
+                  </Button>
+                  <Button size="sm" kind="ghost" className="!text-bad" onClick={() => run(() => api("DELETE", `/api/admin/categories/${c.id}`))}>
+                    حذف
+                  </Button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Modal>
+  );
+}
