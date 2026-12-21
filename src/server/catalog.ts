@@ -71,12 +71,14 @@ const productFields = {
   cartonPrice: v.money,
   piecesPerPack: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
   packsPerCarton: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
-  minPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000).default(1),
+  minPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
   // Optional most per order, in packs. Null = no limit.
   maxPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000).optional().nullable(),
-  visible: z.boolean().default(true),
+  visible: z.boolean(),
 };
-export const productCreate = z.object(productFields);
+// Defaults only when creating. An update must never fill in a field it wasn't sent
+// (zod applies .default() even inside .partial(), which used to reset min order and visibility).
+export const productCreate = z.object({ ...productFields, minPacks: productFields.minPacks.default(1), visible: productFields.visible.default(true) });
 export const productUpdate = z.object(productFields).partial();
 
 type ProductRow = typeof products.$inferSelect & { categoryName: string | null; orderCount?: number };

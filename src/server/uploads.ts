@@ -8,6 +8,14 @@ import { errors } from "@/lib/http";
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 
+// Checks the file's first bytes match the image type it claims to be.
+function looksLike(b: Buffer, type: string) {
+  if (type === "image/png") return b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (type === "image/jpeg") return b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (type === "image/webp") return b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP";
+  return false;
+}
+
 export const fileUrl = (id: string) => `/api/files/${id}`;
 export const fileIdFromUrl = (url: string | null) => url?.match(/^\/api\/files\/([0-9a-f-]{36})$/)?.[1] ?? null;
 
@@ -25,6 +33,8 @@ export async function saveUpload(user: SessionUser, req: Request) {
   if (!ALLOWED.includes(file.type)) throw errors.badRequest("الملف لازم يكون صورة (JPG أو PNG أو WEBP).");
   if (file.size > MAX_BYTES) throw errors.badRequest("الصورة أكبر من 5 ميجا.");
   const buf = Buffer.from(await file.arrayBuffer());
+  // Trust the bytes, not the name or the declared type.
+  if (!looksLike(buf, file.type)) throw errors.badRequest("الملف لازم يكون صورة (JPG أو PNG أو WEBP).");
   const db = await getDb();
   const [row] = await db
     .insert(uploads)

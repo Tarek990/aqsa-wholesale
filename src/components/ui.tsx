@@ -15,40 +15,17 @@ export function Button({
   size = "md",
   className = "",
   ...p
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  kind?: BtnKind;
-  size?: "sm" | "md";
-}) {
-  const s =
-    size === "sm"
-      ? "h-8 px-3 text-[13px] rounded-lg"
-      : "h-10 px-4 text-sm rounded-xl";
-  return (
-    <button
-      {...p}
-      className={`${btn[kind]} ${s} font-bold whitespace-nowrap transition ${className}`}
-    />
-  );
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: BtnKind; size?: "sm" | "md" }) {
+  const s = size === "sm" ? "h-8 px-3 text-[13px] rounded-lg" : "h-10 px-4 text-sm rounded-xl";
+  return <button {...p} className={`${btn[kind]} ${s} font-bold whitespace-nowrap transition ${className}`} />;
 }
 
-export function Field({
-  label,
-  error,
-  hint,
-  children,
-}: {
-  label: string;
-  error?: string;
-  hint?: string;
-  children: ReactNode;
-}) {
+export function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-[13px] font-bold text-ink">{label}</span>
       {children}
-      {hint && !error && (
-        <span className="text-xs text-muted leading-relaxed">{hint}</span>
-      )}
+      {hint && !error && <span className="text-xs text-muted leading-relaxed">{hint}</span>}
       {error && <span className="text-xs font-bold text-bad">{error}</span>}
     </label>
   );
@@ -62,42 +39,24 @@ export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
 }
 
 // Password field with an eye button to show or hide what was typed.
-export function PasswordInput({
-  className = "",
-  ...p
-}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+export function PasswordInput({ className = "", ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
+      <input {...p} type={show ? "text" : "password"} dir="ltr" className={`${inputCls} text-left ${className}`} />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
         aria-label={show ? "اخفي الباسورد" : "اعرض الباسورد"}
         aria-pressed={show}
-        className="absolute inset-y-0 left-0 grid w-11 place-items-center text-muted hover:text-ink"
+        className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted hover:text-ink"
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
           <circle cx="12" cy="12" r="3" />
           {show && <path d="M3 3l18 18" />}
         </svg>
       </button>
-      <input
-        {...p}
-        type={show ? "text" : "password"}
-        dir="ltr"
-        className={`${inputCls} pl-11 text-left ${className}`}
-      />
     </div>
   );
 }
@@ -106,27 +65,11 @@ export function Select(p: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...p} className={`${inputCls} ${p.className ?? ""}`} />;
 }
 
-export function Card({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`rounded-2xl border border-line bg-white ${className}`}>
-      {children}
-    </section>
-  );
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-2xl border border-line bg-white ${className}`}>{children}</section>;
 }
 
-export function Chip({
-  tone,
-  children,
-}: {
-  tone: "ok" | "bad" | "warn" | "brand" | "muted";
-  children: ReactNode;
-}) {
+export function Chip({ tone, children }: { tone: "ok" | "bad" | "warn" | "brand" | "muted"; children: ReactNode }) {
   const t = {
     ok: "bg-ok-bg text-ok",
     bad: "bg-bad-bg text-bad",
@@ -134,24 +77,10 @@ export function Chip({
     brand: "bg-soft-2 text-brand",
     muted: "bg-soft text-muted",
   }[tone];
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${t}`}
-    >
-      {children}
-    </span>
-  );
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${t}`}>{children}</span>;
 }
 
-export function PageHead({
-  title,
-  sub,
-  action,
-}: {
-  title: string;
-  sub?: string;
-  action?: ReactNode;
-}) {
+export function PageHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -184,10 +113,7 @@ export function Modal({
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 pt-[6vh]"
-      onMouseDown={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 pt-[6vh]" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -197,11 +123,7 @@ export function Modal({
       >
         <div className="flex items-center justify-between border-b border-soft-2 px-5 py-4">
           <h2 className="text-lg font-extrabold text-ink">{title}</h2>
-          <button
-            onClick={onClose}
-            aria-label="قفل"
-            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-soft"
-          >
+          <button onClick={onClose} aria-label="قفل" className="grid size-8 place-items-center rounded-lg text-muted hover:bg-soft">
             ✕
           </button>
         </div>
@@ -211,39 +133,17 @@ export function Modal({
   );
 }
 
-export function Alert({
-  tone = "bad",
-  children,
-}: {
-  tone?: "bad" | "ok" | "warn";
-  children: ReactNode;
-}) {
-  const t = {
-    bad: "bg-bad-bg text-bad",
-    ok: "bg-ok-bg text-ok",
-    warn: "bg-warn-bg text-warn",
-  }[tone];
-  return (
-    <div
-      className={`rounded-xl px-4 py-3 text-sm font-bold leading-relaxed ${t}`}
-    >
-      {children}
-    </div>
-  );
+export function Alert({ tone = "bad", children }: { tone?: "bad" | "ok" | "warn"; children: ReactNode }) {
+  const t = { bad: "bg-bad-bg text-bad", ok: "bg-ok-bg text-ok", warn: "bg-warn-bg text-warn" }[tone];
+  return <div className={`rounded-xl px-4 py-3 text-sm font-bold leading-relaxed ${t}`}>{children}</div>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div className="px-6 py-14 text-center text-sm text-muted">{children}</div>
-  );
+  return <div className="px-6 py-14 text-center text-sm text-muted">{children}</div>;
 }
 
 export function Loading() {
-  return (
-    <div className="px-6 py-14 text-center text-sm text-muted">
-      جاري التحميل…
-    </div>
-  );
+  return <div className="px-6 py-14 text-center text-sm text-muted">جاري التحميل…</div>;
 }
 
 // Confirm dialog for destructive actions.
@@ -274,11 +174,7 @@ export function Confirm({
         <div className="text-sm leading-7 text-ink">{body}</div>
         {error && <Alert>{error}</Alert>}
         <div className="flex gap-2">
-          <Button
-            kind={danger ? "danger" : "primary"}
-            onClick={onConfirm}
-            disabled={busy}
-          >
+          <Button kind={danger ? "danger" : "primary"} onClick={onConfirm} disabled={busy}>
             {busy ? "لحظة…" : confirmText}
           </Button>
           <Button kind="ghost" onClick={onCancel} disabled={busy}>

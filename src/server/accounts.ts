@@ -18,17 +18,19 @@ import { activeStorekeeperIds, audit, notify } from "./common";
 
 /* ───────────── Input shapes ───────────── */
 
-export const merchantCreate = z.object({
+const merchantFields = z.object({
   name: v.name,
   phone: v.phone,
   password: v.password,
   shopName: v.optionalText,
   address: v.optionalText,
   notes: v.optionalText,
-  discountPct: v.percent.default(0),
+  discountPct: v.percent,
   creditLimit: v.money.nullable().optional(), // pounds; null/absent = no cap
 });
-export const merchantUpdate = merchantCreate.omit({ password: true }).partial();
+export const merchantCreate = merchantFields.extend({ discountPct: v.percent.default(0) });
+// Defaults only on create: an update must not reset the discount when it isn't sent.
+export const merchantUpdate = merchantFields.omit({ password: true }).partial();
 
 export const staffCreate = z.object({ name: v.name, phone: v.phone, password: v.password });
 export const staffUpdate = staffCreate.omit({ password: true }).partial();
