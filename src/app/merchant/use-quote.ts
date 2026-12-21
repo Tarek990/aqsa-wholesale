@@ -1,0 +1,47 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api-client";
+import type { UnitKey } from "@/components/mobile";
+
+export type QuoteItem = { productId: string; unit: UnitKey; qty: number };
+export type QuoteLine =
+  | { productId: string; unit: UnitKey; qty: number; available: false }
+  | {
+      productId: string;
+      unit: UnitKey;
+      qty: number;
+      available: true;
+      min: number;
+      belowMin: boolean;
+      unitPrice: number;
+      unitNet: number;
+      origTotal: number;
+      total: number;
+    };
+export type Quote = { lines: QuoteLine[]; origTotal: number; discount: number; total: number };
+
+// Asks the server to price the items (prices and discounts are calculated there only).
+// `fresh` is false while a newer quote is on its way, so the screen can dim the old numbers.
+export function useQuote(items: QuoteItem[]) {
+  const key = JSON.stringify(items);
+  const [state, setState] = useState<{ key: string; quote: Quote } | null>(null);
+
+  useEffect(() => {
+    const list = JSON.parse(key) as QuoteItem[];
+    if (!list.length) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      api<Quote>("POST", "/api/merchant/quote", { items: list })
+        .then((quote) => alive && setState({ key, quote }))
+        .catch(() => {});
+    }, 200);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [key]);
+
+  if (!items.length) return { quote: null, fresh: true };
+  return { quote: state?.quote ?? null, fresh: state?.key === key };
+}

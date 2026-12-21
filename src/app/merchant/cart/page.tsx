@@ -8,8 +8,7 @@ import { api, ApiClientError, egp, num } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import type { Catalog } from "../catalog-ui";
 import { useMerchant, useSub } from "../shell";
-
-const r2 = (n: number) => Math.round(n * 100) / 100;
+import { useQuote } from "../use-quote";
 
 export default function CartPage() {
   const { cart, setCart, clearCart, home, reloadHome } = useMerchant();
@@ -22,8 +21,13 @@ export default function CartPage() {
   const byId = new Map((data?.products ?? []).map((p) => [p.id, p]));
   const lines = cart.lines.map((l, i) => ({ ...l, i, p: byId.get(l.productId) }));
   const missing = data ? lines.filter((l) => !l.p) : [];
-  const orig = r2(lines.reduce((a, l) => a + (l.p ? l.p.units[l.unit].price * l.qty : 0), 0));
-  const net = r2(lines.reduce((a, l) => a + (l.p ? l.p.units[l.unit].net * l.qty : 0), 0));
+  // Every total on this page comes from the server.
+  const { quote, fresh } = useQuote(cart.lines);
+  const qLine = (i: number) => {
+    const q = quote?.lines[i];
+    return q && q.available && q.productId === cart.lines[i]?.productId && q.unit === cart.lines[i]?.unit ? q : null;
+  };
+  const dim = fresh ? "" : "opacity-50";
   const editing = cart.editingOrderId;
 
   const setQty = (i: number, qty: number) => setCart((c) => ({ ...c, lines: c.lines.map((x, j) => (j === i ? { ...x, qty } : x)) }));
@@ -66,7 +70,7 @@ export default function CartPage() {
             </Link>
           </Center>
         )}
-        {missing.length > 0 && <Note tone="bad">في {missing.length.toLocaleString("ar-EG")} صنف في السلة مبقاش متاح. شيله عشان تكمّل.</Note>}
+        {missing.length > 0 && <Note tone="bad">في {num(missing.length)} صنف في السلة مبقاش متاح. شيله عشان تكمّل.</Note>}
         {lines.map((l) => (
           <Box key={`${l.productId}:${l.unit}`} className="flex flex-col gap-2.5 p-3.5">
             <div className="flex justify-between gap-2">
@@ -74,7 +78,7 @@ export default function CartPage() {
                 <strong className="text-[15px]">{l.p?.name ?? "منتج مبقاش متاح"}</strong>
                 <span className="text-[13px] text-muted">
                   {UNIT_AR[l.unit]}
-                  {l.p ? ` · ${egp(l.p.units[l.unit].net)} للوحدة` : ""}
+                  {qLine(l.i) ? ` · ${egp(qLine(l.i)!.unitNet)} للوحدة` : ""}
                 </span>
               </div>
               <button onClick={() => remove(l.i)} aria-label="شيل من السلة" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#f7f2fa]">
@@ -86,9 +90,11 @@ export default function CartPage() {
             {l.p && (
               <div className="flex items-center justify-between">
                 <Stepper value={l.qty} onChange={(n) => setQty(l.i, n)} min={l.p.units[l.unit].min} />
-                <div className="flex flex-col items-end">
-                  {l.p.discountPct > 0 && <span className="text-xs text-[#8a8396] line-through">{egp(r2(l.p.units[l.unit].price * l.qty))}</span>}
-                  <strong className="text-base text-brand-2">{egp(r2(l.p.units[l.unit].net * l.qty))}</strong>
+                <div className={`flex flex-col items-end transition-opacity ${dim}`}>
+                  {qLine(l.i) && qLine(l.i)!.origTotal > qLine(l.i)!.total && (
+                    <span className="text-xs text-[#8a8396] line-through">{egp(qLine(l.i)!.origTotal)}</span>
+                  )}
+                  <strong className="text-base text-brand-2">{qLine(l.i) ? egp(qLine(l.i)!.total) : "…"}</strong>
                 </div>
               </div>
             )}
@@ -106,20 +112,20 @@ export default function CartPage() {
                 className="rounded-2xl border border-line bg-white p-3 text-[15px] outline-none focus:border-brand-2"
               />
             </label>
-            <Box className="flex flex-col gap-2 p-4 text-[15px]">
+            <Box className={`flex flex-col gap-2 p-4 text-[15px] transition-opacity ${dim}`}>
               <div className="flex justify-between">
                 <span className="text-muted">الإجمالي قبل الخصم</span>
-                <span>{egp(orig)}</span>
+                <span>{quote ? egp(quote.origTotal) : "…"}</span>
               </div>
-              {orig - net > 0 && (
+              {quote && quote.discount > 0 && (
                 <div className="flex justify-between">
                   <span className="text-muted">الخصم</span>
-                  <span className="text-ok">− {egp(r2(orig - net))}</span>
+                  <span className="text-ok">− {egp(quote.discount)}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-dashed border-line pt-2 text-lg font-extrabold">
                 <span>الإجمالي</span>
-                <span className="text-brand-2">{egp(net)}</span>
+                <span className="text-brand-2">{quote ? egp(quote.total) : "…"}</span>
               </div>
             </Box>
             <Note>مش هتدفع دلوقتي. الأوردر هيروح للمخزن، وهتدفع حسب اللي اتجهز فعلًا.</Note>

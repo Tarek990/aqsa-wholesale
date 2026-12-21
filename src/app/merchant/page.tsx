@@ -7,6 +7,7 @@ import { egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { ProductArt, type Catalog, type CatalogProduct } from "./catalog-ui";
 import { useMerchant, useSub } from "./shell";
+import { useQuote } from "./use-quote";
 
 export default function ProductsPage() {
   const { home } = useMerchant();
@@ -84,6 +85,10 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
   const [unit, setUnit] = useState<UnitKey>("pack");
   const [qty, setQty] = useState(p.units.pack.min);
   const u = p.units[unit];
+  // The total on the button is priced by the server.
+  const { quote, fresh } = useQuote([{ productId: p.id, unit, qty }]);
+  const q = quote?.lines[0];
+  const lineTotal = fresh && q?.available ? q.total : null;
   return (
     <Sheet open onClose={onClose} title={p.name}>
       <div className="flex flex-col gap-4 pb-4">
@@ -130,7 +135,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
             router.push("/merchant/cart");
           }}
         >
-          ضيف للسلة · {egp(Math.round(u.net * qty * 100) / 100)}
+          ضيف للسلة{lineTotal != null ? ` · ${egp(lineTotal)}` : ""}
         </MBtn>
       </div>
     </Sheet>

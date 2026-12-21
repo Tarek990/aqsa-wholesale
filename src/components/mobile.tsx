@@ -154,8 +154,7 @@ export function Stepper({
       <button type="button" onClick={() => onChange(clamp(value + 1))} disabled={max != null && value >= max} aria-label="زوّد" className={`grid size-10 place-items-center rounded-xl text-xl font-bold ${theme(t).solid}`}>
         +
       </button>
-      <label className="flex items-baseline gap-1">
-        <input
+      <input
           inputMode="numeric"
           aria-label="الكمية"
           value={text ?? String(value)}
@@ -167,11 +166,10 @@ export function Stepper({
           onBlur={() => setText(null)}
           className="w-12 rounded-lg bg-transparent text-center text-lg font-extrabold outline-none focus:bg-soft"
         />
-        {suffix && <span className="text-sm text-muted">{suffix}</span>}
-      </label>
       <button type="button" onClick={() => onChange(clamp(value - 1))} disabled={value <= min} aria-label="قلّل" className={`grid size-10 place-items-center rounded-xl text-xl font-bold ${theme(t).soft}`}>
         −
       </button>
+      {suffix && <span className="text-sm font-bold text-muted">{suffix}</span>}
     </div>
   );
 }

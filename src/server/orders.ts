@@ -121,6 +121,52 @@ export const orderInput = z.object({
 });
 export type OrderInput = z.infer<typeof orderInput>;
 
+// Prices a cart before it is ordered, so the totals the merchant sees come from the server.
+// Never fails on a line: a hidden product or a quantity under the minimum is reported on that line.
+export const quoteInput = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: uuid,
+        unit: z.enum(["piece", "pack", "carton"]),
+        qty: z.number().int().min(0).max(100000),
+      }),
+    )
+    .max(200),
+});
+
+export async function quoteCart(merchantId: string, input: z.infer<typeof quoteInput>) {
+  const db = await getDb();
+  const ids = [...new Set(input.items.map((i) => i.productId))];
+  const prods = ids.length ? await db.select().from(products).where(inArray(products.id, ids)) : [];
+  const byId = new Map(prods.map((p) => [p.id, p]));
+  const info = await merchantInfo(db, merchantId);
+  let orig = 0;
+  let net = 0;
+  const lines = input.items.map((it) => {
+    const p = byId.get(it.productId);
+    if (!p || !p.visible) return { productId: it.productId, unit: it.unit, qty: it.qty, available: false as const };
+    const price = unitPrice(p, it.unit);
+    const unitNet = applyDiscount(price, info.special.get(p.id) ?? info.discountBp);
+    const min = minQty(p, it.unit);
+    orig += price * it.qty;
+    net += unitNet * it.qty;
+    return {
+      productId: p.id,
+      unit: it.unit,
+      qty: it.qty,
+      available: true as const,
+      min,
+      belowMin: it.qty < min,
+      unitPrice: toPounds(price),
+      unitNet: toPounds(unitNet),
+      origTotal: toPounds(price * it.qty),
+      total: toPounds(unitNet * it.qty),
+    };
+  });
+  return { lines, origTotal: toPounds(orig), discount: toPounds(orig - net), total: toPounds(net) };
+}
+
 // Merges duplicates, checks every product and minimum, and prices each line.
 async function priceLines(db: Exec, merchantId: string, input: OrderInput) {
   const merged = new Map<string, { productId: string; unit: Unit; qty: number }>();

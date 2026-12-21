@@ -34,7 +34,7 @@ export async function api<T = unknown>(method: string, path: string, data?: unkn
 }
 
 export const egp = (n: number | null | undefined) =>
-  n == null ? "—" : `${n.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
+  n == null ? "—" : `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ج.م`;
 
 // Uploads one image (already compressed) and returns its id.
 export async function uploadImage(blob: Blob): Promise<{ id: string; url: string }> {
