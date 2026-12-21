@@ -2,7 +2,7 @@
 
 import type { UnitKey } from "@/components/mobile";
 
-export type UnitInfo = { price: number; net: number; min: number };
+export type UnitInfo = { price: number; net: number; min: number; max: number | null };
 export type CatalogProduct = {
   id: string;
   name: string;
@@ -13,6 +13,7 @@ export type CatalogProduct = {
   piecesPerPack: number;
   packsPerCarton: number;
   minPacks: number;
+  maxPacks: number | null;
   discountPct: number;
   specialDiscount: boolean;
   units: Record<UnitKey, UnitInfo>;

@@ -7,6 +7,7 @@ import { errors } from "@/lib/http";
 import { toPiasters, toPounds } from "@/lib/money";
 import * as v from "@/lib/validation";
 import { audit } from "./common";
+import { assertProductImage } from "./uploads";
 
 /* ───────────── Categories ───────────── */
 
@@ -58,13 +59,21 @@ const productFields = {
   name: z.string().trim().min(1, "اكتب اسم المنتج.").max(120),
   categoryId: v.uuid,
   size: v.optionalText,
-  imageUrl: z.string().url("رابط الصورة غلط.").max(1000).optional().nullable(),
+  // An uploaded photo (/api/files/<id>) or an https link. Optional.
+  imageUrl: z
+    .string()
+    .max(1000)
+    .refine((s) => /^\/api\/files\/[0-9a-f-]{36}$/.test(s) || /^https:\/\/\S+$/.test(s), "رابط الصورة غلط.")
+    .optional()
+    .nullable(),
   piecePrice: v.money,
   packPrice: v.money,
   cartonPrice: v.money,
   piecesPerPack: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
   packsPerCarton: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
   minPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000).default(1),
+  // Optional most per order, in packs. Null = no limit.
+  maxPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000).optional().nullable(),
   visible: z.boolean().default(true),
 };
 export const productCreate = z.object(productFields);
@@ -86,6 +95,7 @@ function shapeProduct(p: ProductRow) {
     piecesPerPack: p.piecesPerPack,
     packsPerCarton: p.packsPerCarton,
     minPacks: p.minPacks,
+    maxPacks: p.maxPacks,
     visible: p.visible,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
@@ -134,8 +144,15 @@ export async function getProduct(id: string) {
   return shapeProduct({ ...r.p, categoryName: r.categoryName });
 }
 
+function assertMinMax(minPacks: number, maxPacks: number | null | undefined) {
+  if (maxPacks != null && maxPacks < minPacks)
+    throw errors.badRequest("أقصى كمية لازم تكون أكبر من أو تساوي أقل طلب.", { maxPacks: `لازم ${minPacks} أو أكتر.` });
+}
+
 export async function createProduct(actorId: string, input: z.infer<typeof productCreate>) {
   await assertCategory(input.categoryId);
+  assertMinMax(input.minPacks, input.maxPacks);
+  await assertProductImage(input.imageUrl);
   const db = await getDb();
   const [p] = await db
     .insert(products)
@@ -149,6 +166,8 @@ export async function createProduct(actorId: string, input: z.infer<typeof produ
 export async function updateProduct(actorId: string, id: string, input: z.infer<typeof productUpdate>) {
   const before = await getProduct(id);
   if (input.categoryId) await assertCategory(input.categoryId);
+  assertMinMax(input.minPacks ?? before.minPacks, input.maxPacks === undefined ? before.maxPacks : input.maxPacks);
+  if (input.imageUrl !== undefined && input.imageUrl !== before.imageUrl) await assertProductImage(input.imageUrl);
   const db = await getDb();
   const row = toRow(input);
   if (Object.keys(row).length) await db.update(products).set(row).where(eq(products.id, id));

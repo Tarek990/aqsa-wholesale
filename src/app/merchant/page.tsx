@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BellLink, Center, MBtn, MobileHeader, Note, Sheet, Stepper, UNIT_AR, type UnitKey } from "@/components/mobile";
-import { egp } from "@/lib/api-client";
+import { egp, num } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { ProductArt, type Catalog, type CatalogProduct } from "./catalog-ui";
 import { useMerchant, useSub } from "./shell";
@@ -88,7 +88,10 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
   // The total on the button is priced by the server.
   const { quote, fresh } = useQuote([{ productId: p.id, unit, qty }]);
   const q = quote?.lines[0];
-  const lineTotal = fresh && q?.available ? q.total : null;
+  const line = q?.available ? q : null;
+  const dim = fresh ? "" : "opacity-50";
+  const atMax = u.max != null && qty >= u.max;
+  const noUnit = u.max != null && u.max < u.min; // e.g. the max is less than one carton
   return (
     <Sheet open onClose={onClose} title={p.name}>
       <div className="flex flex-col gap-4 pb-4">
@@ -109,8 +112,12 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
             <button
               key={k}
               onClick={() => {
+                const v = p.units[k];
                 setUnit(k);
-                setQty((q) => Math.max(q, p.units[k].min));
+                setQty((q) => {
+                  const n = Math.max(q, v.min);
+                  return v.max != null && v.max >= v.min ? Math.min(n, v.max) : n;
+                });
               }}
               aria-pressed={unit === k}
               className={`flex items-center justify-between rounded-2xl border-2 px-3.5 py-3 text-right ${unit === k ? "border-brand-2 bg-soft" : "border-soft-2 bg-white"}`}
@@ -125,17 +132,47 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
         </div>
         <div className="flex items-center justify-between rounded-2xl border border-soft-2 bg-white px-3.5 py-3">
           <span className="text-[15px] font-bold">الكمية</span>
-          <Stepper value={qty} onChange={setQty} min={u.min} suffix={UNIT_AR[unit]} />
+          <Stepper value={qty} onChange={setQty} min={u.min} max={u.max != null && u.max >= u.min ? u.max : undefined} suffix={UNIT_AR[unit]} />
         </div>
-        <p className="text-[13px] text-muted">أقل كمية: {u.min.toLocaleString("ar-EG-u-nu-latn")} {UNIT_AR[unit]}</p>
+        <p className="-mt-2 text-[13px] text-muted">
+          أقل كمية: {num(u.min)} {UNIT_AR[unit]}
+          {u.max != null && u.max >= u.min ? ` · أقصى كمية: ${num(u.max)} ${UNIT_AR[unit]}` : ""}
+        </p>
+        {noUnit && <Note tone="bad">مينفعش تطلب المنتج ده بال{UNIT_AR[unit]}. أقصى كمية في الأوردر {num(p.maxPacks ?? 0)} باكو.</Note>}
+        {!noUnit && atMax && <Note tone="bad">وصلت لأقصى كمية مسموحة من المنتج ده في الأوردر الواحد.</Note>}
+
+        {/* Price summary: every number here comes from the server */}
+        <div className={`flex flex-col gap-2 rounded-2xl bg-soft px-3.5 py-3 text-sm transition-opacity ${dim}`}>
+          <div className="flex justify-between">
+            <span className="text-muted">سعر ال{UNIT_AR[unit]}</span>
+            <span className="font-bold">{line ? egp(line.unitPrice) : "…"}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-muted">الكمية</span>
+            <span className="font-bold">
+              {num(qty)} {UNIT_AR[unit]}
+            </span>
+          </div>
+          {line && line.origTotal > line.total && (
+            <div className="flex justify-between">
+              <span className="text-muted">الخصم ({num(p.discountPct)}%)</span>
+              <span className="font-bold text-ok">− {egp(line.origTotal - line.total)}</span>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between border-t border-soft-2 pt-2">
+            <span className="text-[15px] font-bold">الإجمالي</span>
+            <strong className="text-lg text-brand-2">{line ? egp(line.total) : "…"}</strong>
+          </div>
+        </div>
+
         <MBtn
-          disabled={home ? !home.canOrder : false}
+          disabled={(home ? !home.canOrder : false) || noUnit}
           onClick={() => {
             addToCart({ productId: p.id, unit, qty });
             router.push("/merchant/cart");
           }}
         >
-          ضيف للسلة{lineTotal != null ? ` · ${egp(lineTotal)}` : ""}
+          ضيف للسلة
         </MBtn>
       </div>
     </Sheet>

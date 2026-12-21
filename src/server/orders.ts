@@ -27,7 +27,13 @@ type ProductRow = typeof products.$inferSelect;
 export const unitPrice = (p: ProductRow, u: Unit) => (u === "carton" ? p.cartonPrice : u === "pack" ? p.packPrice : p.piecePrice);
 // Minimum quantity per unit. The admin sets it in packs.
 export const minQty = (p: ProductRow, u: Unit) => (u === "pack" ? p.minPacks : u === "piece" ? p.minPacks * p.piecesPerPack : 1);
+// Most per order in this unit (null = no limit). The admin sets it in packs.
+export const maxQty = (p: ProductRow, u: Unit) =>
+  p.maxPacks == null ? null : u === "pack" ? p.maxPacks : u === "piece" ? p.maxPacks * p.piecesPerPack : Math.floor(p.maxPacks / p.packsPerCarton);
+// How many packs a line is, so lines of the same product in different units add up.
+const packsOf = (p: ProductRow, u: Unit, qty: number) => (u === "pack" ? qty : u === "carton" ? qty * p.packsPerCarton : qty / p.piecesPerPack);
 const qtyLabel = (q: number, u: Unit) => `${q} ${UNIT_AR[u]}`;
+const maxMsg = (p: ProductRow) => `أقصى كمية من «${p.name}» في الأوردر الواحد ${p.maxPacks} باكو.`;
 
 /* ───────────── Merchant helpers ───────────── */
 
@@ -85,6 +91,7 @@ export async function merchantCatalog(merchantId: string) {
         price: toPounds(unitPrice(p, u)),
         net: toPounds(applyDiscount(unitPrice(p, u), bp)),
         min: minQty(p, u),
+        max: maxQty(p, u),
       });
       return {
         id: p.id,
@@ -96,6 +103,7 @@ export async function merchantCatalog(merchantId: string) {
         piecesPerPack: p.piecesPerPack,
         packsPerCarton: p.packsPerCarton,
         minPacks: p.minPacks,
+        maxPacks: p.maxPacks,
         discountPct: toPct(bp),
         specialDiscount: sp != null,
         units: { carton: unit("carton"), pack: unit("pack"), piece: unit("piece") },
@@ -141,6 +149,12 @@ export async function quoteCart(merchantId: string, input: z.infer<typeof quoteI
   const prods = ids.length ? await db.select().from(products).where(inArray(products.id, ids)) : [];
   const byId = new Map(prods.map((p) => [p.id, p]));
   const info = await merchantInfo(db, merchantId);
+  // Packs of each product across all its lines, to check the per-order maximum.
+  const packs = new Map<string, number>();
+  for (const it of input.items) {
+    const p = byId.get(it.productId);
+    if (p) packs.set(p.id, (packs.get(p.id) ?? 0) + packsOf(p, it.unit, it.qty));
+  }
   let orig = 0;
   let net = 0;
   const lines = input.items.map((it) => {
@@ -158,6 +172,10 @@ export async function quoteCart(merchantId: string, input: z.infer<typeof quoteI
       available: true as const,
       min,
       belowMin: it.qty < min,
+      max: maxQty(p, it.unit),
+      maxPacks: p.maxPacks,
+      aboveMax: p.maxPacks != null && (packs.get(p.id) ?? 0) > p.maxPacks,
+      maxMessage: p.maxPacks != null ? maxMsg(p) : null,
       unitPrice: toPounds(price),
       unitNet: toPounds(unitNet),
       origTotal: toPounds(price * it.qty),
@@ -187,6 +205,13 @@ async function priceLines(db: Exec, merchantId: string, input: OrderInput) {
     const bp = info.special.get(p.id) ?? info.discountBp;
     return { productId: p.id, productName: p.name, unit: it.unit, qtyOrdered: it.qty, unitPrice: unitPrice(p, it.unit), discountBp: bp };
   });
+  const packs = new Map<string, number>();
+  for (const l of lines) {
+    const p = byId.get(l.productId)!;
+    const n = (packs.get(p.id) ?? 0) + packsOf(p, l.unit, l.qtyOrdered);
+    packs.set(p.id, n);
+    if (p.maxPacks != null && n > p.maxPacks) throw errors.badRequest(maxMsg(p));
+  }
   const total = lines.reduce((a, l) => a + applyDiscount(l.unitPrice, l.discountBp) * l.qtyOrdered, 0);
   return { lines, total, info };
 }

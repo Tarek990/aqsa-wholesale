@@ -11,12 +11,19 @@ export class ApiClientError extends Error {
   }
 }
 
+// Tells the server which app this page belongs to, so it uses that app's login.
+function appHeader(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const app = ["admin", "merchant", "store"].find((a) => window.location.pathname === `/${a}` || window.location.pathname.startsWith(`/${a}/`));
+  return app ? { "x-aqsa-app": app } : {};
+}
+
 export async function api<T = unknown>(method: string, path: string, data?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: data !== undefined ? { "content-type": "application/json" } : undefined,
+      headers: { ...appHeader(), ...(data !== undefined ? { "content-type": "application/json" } : {}) },
       body: data !== undefined ? JSON.stringify(data) : undefined,
       cache: "no-store",
     });
@@ -42,7 +49,7 @@ export async function uploadImage(blob: Blob): Promise<{ id: string; url: string
   form.append("file", blob, "photo.jpg");
   let res: Response;
   try {
-    res = await fetch("/api/uploads", { method: "POST", body: form });
+    res = await fetch("/api/uploads", { method: "POST", body: form, headers: appHeader() });
   } catch {
     throw new ApiClientError(0, "مفيش اتصال بالسيرفر. اتأكد من النت.");
   }

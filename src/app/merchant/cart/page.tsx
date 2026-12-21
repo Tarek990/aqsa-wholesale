@@ -28,6 +28,8 @@ export default function CartPage() {
     return q && q.available && q.productId === cart.lines[i]?.productId && q.unit === cart.lines[i]?.unit ? q : null;
   };
   const dim = fresh ? "" : "opacity-50";
+  // Lines of one product over its per-order maximum (all units added up, checked by the server).
+  const overMax = quote?.lines.some((q) => q.available && q.aboveMax) ?? false;
   const editing = cart.editingOrderId;
 
   const setQty = (i: number, qty: number) => setCart((c) => ({ ...c, lines: c.lines.map((x, j) => (j === i ? { ...x, qty } : x)) }));
@@ -89,7 +91,15 @@ export default function CartPage() {
             </div>
             {l.p && (
               <div className="flex items-center justify-between">
-                <Stepper value={l.qty} onChange={(n) => setQty(l.i, n)} min={l.p.units[l.unit].min} />
+                <Stepper
+                  value={l.qty}
+                  onChange={(n) => setQty(l.i, n)}
+                  min={l.p.units[l.unit].min}
+                  max={(() => {
+                    const m = l.p.units[l.unit].max;
+                    return m != null && m >= l.p.units[l.unit].min ? m : undefined;
+                  })()}
+                />
                 <div className={`flex flex-col items-end transition-opacity ${dim}`}>
                   {qLine(l.i) && qLine(l.i)!.origTotal > qLine(l.i)!.total && (
                     <span className="text-xs text-[#8a8396] line-through">{egp(qLine(l.i)!.origTotal)}</span>
@@ -98,6 +108,7 @@ export default function CartPage() {
                 </div>
               </div>
             )}
+            {qLine(l.i)?.aboveMax && <span className="text-[13px] font-bold text-bad">{qLine(l.i)!.maxMessage} قلّل الكمية عشان تكمّل.</span>}
           </Box>
         ))}
         {cart.lines.length > 0 && (
@@ -131,7 +142,7 @@ export default function CartPage() {
             <Note>مش هتدفع دلوقتي. الأوردر هيروح للمخزن، وهتدفع حسب اللي اتجهز فعلًا.</Note>
             {home && !home.canOrder && !editing && <Note tone="bad">الحساب وصل لأقصى مبلغ مسموح. سدّد جزء من اللي عليك عشان تقدر تطلب.</Note>}
             {err && <Note tone="bad">{err}</Note>}
-            <MBtn onClick={checkout} disabled={busy || missing.length > 0 || !data}>
+            <MBtn onClick={checkout} disabled={busy || missing.length > 0 || !data || overMax}>
               {busy ? "لحظة…" : editing ? `حفظ التعديل على أوردر #${num(cart.editingNumber)}` : "إتمام الطلب"}
             </MBtn>
           </>

@@ -13,8 +13,7 @@ export const fileIdFromUrl = (url: string | null) => url?.match(/^\/api\/files\/
 
 // Saves an image sent as multipart form-data (field "file").
 export async function saveUpload(user: SessionUser, req: Request) {
-  const kind = user.role === "merchant" ? "receipt" : user.role === "storekeeper" ? "invoice" : null;
-  if (!kind) throw errors.forbidden();
+  const kind = user.role === "merchant" ? "receipt" : user.role === "storekeeper" ? "invoice" : "product";
   let form: FormData;
   try {
     form = await req.formData();
@@ -49,13 +48,24 @@ export async function claimUpload(ownerId: string, id: string, kind: "receipt" |
   return url;
 }
 
+// A product photo given by the admin must be an uploaded product photo.
+export async function assertProductImage(url: string | null | undefined) {
+  if (!url) return;
+  const id = fileIdFromUrl(url);
+  if (!id) return; // an outside https link
+  const db = await getDb();
+  const [u] = await db.select({ kind: uploads.kind }).from(uploads).where(eq(uploads.id, id));
+  if (!u || u.kind !== "product") throw errors.badRequest("الصورة مش موجودة. ارفعها تاني.", { imageUrl: "ارفع الصورة تاني." });
+}
+
 // Who may see an image: admin always; the uploader; storekeepers see invoices;
 // the merchant sees the invoice photo of his own order.
 export async function readUpload(user: SessionUser, id: string) {
   const db = await getDb();
   const [u] = await db.select().from(uploads).where(eq(uploads.id, id));
   if (!u) throw errors.notFound("الصورة");
-  let ok = user.role === "admin" || u.ownerId === user.id || (user.role === "storekeeper" && u.kind === "invoice");
+  // Product photos are part of the catalogue: everyone logged in may see them.
+  let ok = u.kind === "product" || user.role === "admin" || u.ownerId === user.id || (user.role === "storekeeper" && u.kind === "invoice");
   if (!ok && user.role === "merchant" && u.kind === "invoice") {
     const [o] = await db
       .select({ merchantId: orders.merchantId })

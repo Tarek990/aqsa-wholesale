@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
-import { api, ApiClientError, egp } from "@/lib/api-client";
+import { api, ApiClientError, egp, uploadImage } from "@/lib/api-client";
+import { compressImage } from "@/lib/image";
 import { useData } from "@/lib/use-data";
 
 type Category = { id: string; name: string; sortOrder: number; productCount: number };
@@ -19,6 +20,7 @@ type Product = {
   piecesPerPack: number;
   packsPerCarton: number;
   minPacks: number;
+  maxPacks: number | null;
   visible: boolean;
 };
 
@@ -121,7 +123,7 @@ export default function ProductsPage() {
                 <th>القطعة</th>
                 <th>الباكو</th>
                 <th>الكرتونة</th>
-                <th>أقل طلب</th>
+                <th>أقل / أقصى طلب</th>
                 <th>الحالة</th>
                 <th style={{ width: "20%" }}></th>
               </tr>
@@ -130,7 +132,15 @@ export default function ProductsPage() {
               {products.data.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <div className="font-bold">{p.name}</div>
+                    <div className="flex items-center gap-2.5">
+                      {p.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.imageUrl} alt="" className="size-10 shrink-0 rounded-lg border border-line object-cover" />
+                      ) : (
+                        <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-dashed border-line text-[10px] text-muted">مفيش صورة</div>
+                      )}
+                      <div className="font-bold">{p.name}</div>
+                    </div>
                     <div className="text-xs text-muted">
                       {p.size ? `${p.size} · ` : ""}
                       الباكو {p.piecesPerPack} قطعة · الكرتونة {p.packsPerCarton} باكو
@@ -140,7 +150,10 @@ export default function ProductsPage() {
                   <td className="num">{egp(p.piecePrice)}</td>
                   <td className="num">{egp(p.packPrice)}</td>
                   <td className="num">{egp(p.cartonPrice)}</td>
-                  <td className="num">{p.minPacks} باكو</td>
+                  <td className="num">
+                    {p.minPacks} باكو
+                    <div className="text-xs text-muted">{p.maxPacks != null ? `أقصى ${p.maxPacks} باكو` : "من غير حد أقصى"}</div>
+                  </td>
                   <td>{p.visible ? <Chip tone="ok">ظاهر</Chip> : <Chip tone="muted">مخفي</Chip>}</td>
                   <td>
                     <div className="flex flex-wrap justify-end gap-1.5">
@@ -217,6 +230,8 @@ function ProductForm({
     piecesPerPack: s(initial?.piecesPerPack),
     packsPerCarton: s(initial?.packsPerCarton),
     minPacks: s(initial?.minPacks ?? 1),
+    maxPacks: s(initial?.maxPacks ?? undefined),
+    imageUrl: initial?.imageUrl ?? "",
     visible: initial?.visible ?? true,
   });
   const [err, setErr] = useState<string | null>(null);
@@ -240,6 +255,8 @@ function ProductForm({
       piecesPerPack: num(f.piecesPerPack),
       packsPerCarton: num(f.packsPerCarton),
       minPacks: num(f.minPacks),
+      maxPacks: f.maxPacks.trim() === "" ? null : num(f.maxPacks),
+      imageUrl: f.imageUrl || null,
       visible: f.visible,
     };
     try {
@@ -293,7 +310,11 @@ function ProductForm({
           <Field label="أقل طلب (بالباكو)" error={fields.minPacks}>
             <Input type="number" min={1} step={1} value={f.minPacks} onChange={set("minPacks")} required />
           </Field>
+          <Field label="أقصى طلب في الأوردر (بالباكو، اختياري)" error={fields.maxPacks}>
+            <Input type="number" min={1} step={1} value={f.maxPacks} onChange={set("maxPacks")} placeholder="سيبها فاضية = من غير حد" />
+          </Field>
         </div>
+        <ImageField value={f.imageUrl} error={fields.imageUrl} onChange={(url) => setF({ ...f, imageUrl: url })} />
         <label className="flex items-center gap-2 text-sm font-bold">
           <input type="checkbox" className="size-4 accent-brand" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} />
           ظاهر للتجار
@@ -310,6 +331,50 @@ function ProductForm({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// Optional product photo: upload, preview, change or remove.
+function ImageField({ value, error, onChange }: { value: string; error?: string; onChange: (url: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function pick(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await uploadImage(await compressImage(file));
+      onChange(res.url);
+    } catch (e) {
+      setErr((e as Error).message || "الصورة ما اترفعتش.");
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  return (
+    <Field label="صورة المنتج (اختياري)" error={error ?? err ?? undefined}>
+      <div className="flex items-center gap-3">
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt="صورة المنتج" className="size-20 rounded-xl border border-line object-cover" />
+        ) : (
+          <div className="grid size-20 place-items-center rounded-xl border border-dashed border-line text-xs text-muted">مفيش صورة</div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" kind="ghost" size="sm" disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? "بنرفع الصورة…" : value ? "غيّر الصورة" : "ارفع صورة"}
+          </Button>
+          {value && (
+            <Button type="button" kind="ghost" size="sm" className="!text-bad" disabled={busy} onClick={() => onChange("")}>
+              شيل الصورة
+            </Button>
+          )}
+        </div>
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      </div>
+    </Field>
   );
 }
 

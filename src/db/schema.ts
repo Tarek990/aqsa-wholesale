@@ -103,6 +103,8 @@ export const products = pgTable(
     packsPerCarton: integer("packs_per_carton").notNull(),
     // Minimum order, counted in packs.
     minPacks: integer("min_packs").notNull().default(1),
+    // Optional: the most a merchant may order of this product in one order, counted in packs.
+    maxPacks: integer("max_packs"),
     visible: boolean("visible").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -234,7 +236,7 @@ export const payments = pgTable(
 
 // Images are kept in the database for now (compressed on the phone to ~300 KB),
 // so they work the same locally and on Neon with no extra storage service.
-export const uploadKindEnum = pgEnum("upload_kind", ["receipt", "invoice"]);
+export const uploadKindEnum = pgEnum("upload_kind", ["receipt", "invoice", "product"]);
 
 export const uploads = pgTable(
   "uploads",

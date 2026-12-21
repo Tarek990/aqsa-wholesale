@@ -14,6 +14,10 @@ export type QuoteLine =
       available: true;
       min: number;
       belowMin: boolean;
+      max: number | null;
+      maxPacks: number | null;
+      aboveMax: boolean;
+      maxMessage: string | null;
       unitPrice: number;
       unitNet: number;
       origTotal: number;

@@ -15,6 +15,13 @@
       "when": 1797698511635,
       "tag": "0001_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797887544784,
+      "tag": "0002_product_max_and_photos",
+      "breakpoints": true
     }
   ]
 }

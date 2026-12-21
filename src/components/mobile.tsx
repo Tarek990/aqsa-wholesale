@@ -193,8 +193,10 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line" />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-extrabold">{title}</h2>
-          <button onClick={onClose} aria-label="قفل" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-soft">
-            ✕
+          <button onClick={onClose} aria-label="قفل" className="grid size-11 shrink-0 place-items-center rounded-xl bg-soft text-ink hover:bg-soft-2">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
         {children}
