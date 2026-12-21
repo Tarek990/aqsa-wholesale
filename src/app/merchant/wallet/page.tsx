@@ -49,7 +49,7 @@ export default function WalletPage() {
               </Box>
             </div>
             {data.pending > 0 && <Note>فيه دفعات بـ {egp(data.pending)} مستنية موافقة الأدمن.</Note>}
-            <strong className="mt-1 text-[15px]">الحركات</strong>
+            <strong className="mt-1 text-[15px]">التحويلات</strong>
             {!data.moves.length && <Center>لسه مفيش حركات. أول ما أوردر يتجهز هيظهر هنا.</Center>}
             {data.moves.map((m) => {
               const isPay = m.type === "payment";
