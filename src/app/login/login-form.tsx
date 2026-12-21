@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { Alert, Button, Field, Input } from "@/components/ui";
+import { Alert, Button, Field, Input, PasswordInput } from "@/components/ui";
 
 // Same rule as the server: spaces and invisible characters never count.
 const noSpaces = (s: string) => s.replace(/[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "");
@@ -53,11 +53,8 @@ export function LoginForm() {
         />
       </Field>
       <Field label="الباسورد" error={fields.password}>
-        <Input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
-          dir="ltr"
-          className="text-left"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required

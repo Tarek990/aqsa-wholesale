@@ -1,24 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { BellLink, Box, Center, MobileHeader, Note } from "@/components/mobile";
-import { api, dateAr, egp } from "@/lib/api-client";
-import { useData } from "@/lib/use-data";
+import { BellLink, Box, Center, MobileHeader } from "@/components/mobile";
+import { api, egp } from "@/lib/api-client";
 import { useMerchant, useSub } from "../shell";
 
-type Move = { type: "order" | "payment"; id: string; label: string; at: string | null; amount: number; status: string; rejectReason?: string | null };
-type Statement = { due: number; paid: number; pending: number; balance: number; moves: Move[] };
+function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-soft-2 py-3 last:border-0">
+      <span className="text-sm text-muted">{label}</span>
+      <strong className="text-[15px]" dir={ltr ? "ltr" : undefined}>
+        {value}
+      </strong>
+    </div>
+  );
+}
 
-const PAY_NOTE: Record<string, [string, string]> = {
-  approved: ["اتأكدت", "text-ok"],
-  pending: ["مستنية موافقة الأدمن", "text-warn"],
-  rejected: ["اترفضت", "text-muted line-through"],
-};
-
-export default function AccountPage() {
+// My profile: who I am, my terms with the company, help, and logout.
+// Money (balance, payments, statement) lives in My wallet.
+export default function ProfilePage() {
   const { home } = useMerchant();
   const sub = useSub();
-  const { data, error } = useData<Statement>("/api/merchant/statement");
 
   async function logout() {
     await api("POST", "/api/auth/logout").catch(() => {});
@@ -29,71 +31,50 @@ export default function AccountPage() {
     <>
       <MobileHeader title="حسابي" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
       <div className="flex flex-col gap-3 p-4">
-        {error && <Center>{error}</Center>}
-        {!data && !error && <Center>جاري التحميل…</Center>}
-        {data && (
+        {!home && <Center>جاري التحميل…</Center>}
+        {home && (
           <>
-            <div className="flex flex-col gap-1 rounded-3xl bg-brand p-4.5 text-white">
-              <span className="text-sm opacity-85">{data.balance < 0 ? "ليك عند الشركة" : "الباقي عليك"}</span>
-              <strong className="text-3xl font-extrabold">{egp(Math.abs(data.balance))}</strong>
-              {home?.creditLimit != null && <span className="text-xs opacity-80">أقصى مبلغ مسموح يبقى عليك: {egp(home.creditLimit)}</span>}
+            <div className="flex items-center gap-3 rounded-3xl bg-brand p-4.5 text-white">
+              <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15 text-2xl font-extrabold">{home.name.trim().charAt(0)}</div>
+              <div className="flex flex-col">
+                <strong className="text-lg">{home.name}</strong>
+                {home.shopName && <span className="text-sm opacity-85">{home.shopName}</span>}
+              </div>
             </div>
-            {data.balance > 0 && (
-              <Link href="/merchant/pay" className="grid h-[52px] place-items-center rounded-2xl bg-brand-2 text-base font-bold text-white">
-                ادفع وارفع الوصل
-              </Link>
-            )}
-            <div className="grid grid-cols-2 gap-2.5">
-              <Box className="flex flex-col gap-0.5 p-3.5">
-                <span className="text-[13px] text-muted">إجمالي المطلوب</span>
-                <strong className="text-[17px]">{egp(data.due)}</strong>
-              </Box>
-              <Box className="flex flex-col gap-0.5 p-3.5">
-                <span className="text-[13px] text-muted">إجمالي المدفوع</span>
-                <strong className="text-[17px] text-ok">{egp(data.paid)}</strong>
-              </Box>
-            </div>
-            {data.pending > 0 && <Note>فيه دفعات بـ {egp(data.pending)} مستنية موافقة الأدمن.</Note>}
-            <strong className="mt-1 text-[15px]">الحركات</strong>
-            {!data.moves.length && <Center>لسه مفيش حركات. أول ما أوردر يتجهز هيظهر هنا.</Center>}
-            {data.moves.map((m) => {
-              const isPay = m.type === "payment";
-              const [note, color] = isPay ? (PAY_NOTE[m.status] ?? PAY_NOTE.pending) : ["قيمة اللي اتجهز", "text-ink"];
-              const row = (
-                <>
-                  <div className="flex flex-col">
-                    <strong className="text-sm">{m.label}</strong>
-                    <span className="text-xs text-muted">
-                      {dateAr(m.at)} · {note}
-                      {m.rejectReason ? ` (${m.rejectReason})` : ""}
-                    </span>
-                  </div>
-                  <strong className={`text-[15px] whitespace-nowrap ${color}`}>
-                    {isPay ? "+ " : "− "}
-                    {egp(m.amount)}
+
+            <span className="mt-1 text-[13px] font-bold text-muted">بياناتي</span>
+            <Box className="px-4">
+              <Row label="رقم الموبايل" value={home.phone} ltr />
+              <Row label="اسم المحل" value={home.shopName ?? "—"} />
+              <Row label="العنوان" value={home.address ?? "—"} />
+            </Box>
+
+            <span className="mt-1 text-[13px] font-bold text-muted">تعاملي مع الشركة</span>
+            <Box className="px-4">
+              <Row label="الخصم بتاعي" value={`${home.discountPct}%`} />
+              <Row label="أقصى مبلغ يبقى عليا" value={home.creditLimit == null ? "مفيش حد" : egp(home.creditLimit)} />
+            </Box>
+            <p className="px-1 text-xs text-muted">لو عايز تغيّر أي بيانات أو الباسورد، كلّم الشركة.</p>
+
+            <span className="mt-1 text-[13px] font-bold text-muted">مساعدة</span>
+            <Box className="flex flex-col px-4">
+              {home.payTo.supportPhone && (
+                <a href={`tel:${home.payTo.supportPhone}`} className="flex items-center justify-between border-b border-soft-2 py-3">
+                  <span className="text-sm text-muted">كلّم الشركة</span>
+                  <strong className="text-[15px] text-brand" dir="ltr">
+                    {home.payTo.supportPhone}
                   </strong>
-                </>
-              );
-              return isPay ? (
-                <Box key={m.id} className="flex items-center justify-between px-3.5 py-3">
-                  {row}
-                </Box>
-              ) : (
-                <Link key={m.id} href={`/merchant/orders/${m.id}`} className="flex items-center justify-between rounded-2xl border border-soft-2 bg-white px-3.5 py-3">
-                  {row}
-                </Link>
-              );
-            })}
-            <div className="mt-4 flex flex-col items-center gap-1 text-center text-[13px] text-muted">
-              {home?.payTo.supportPhone && (
-                <span>
-                  للمساعدة كلّم الشركة: <a href={`tel:${home.payTo.supportPhone}`} className="font-bold text-brand" dir="ltr">{home.payTo.supportPhone}</a>
-                </span>
+                </a>
               )}
-              <button onClick={logout} className="mt-2 font-bold text-bad underline">
-                تسجيل خروج
-              </button>
-            </div>
+              <Link href="/merchant/notifications" className="flex items-center justify-between py-3">
+                <span className="text-sm text-muted">الإشعارات</span>
+                <strong className="text-[15px] text-brand">{home.unread ? `${home.unread} جديدة` : "عرض"}</strong>
+              </Link>
+            </Box>
+
+            <button onClick={logout} className="mt-3 h-[52px] rounded-2xl border border-[#d9b8b8] bg-white text-base font-bold text-bad">
+              تسجيل خروج
+            </button>
           </>
         )}
       </div>

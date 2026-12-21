@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BellLink, Center, MobileHeader } from "@/components/mobile";
-import { api, num, timeAgoAr } from "@/lib/api-client";
+import { num, timeAgoAr } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { useStore, useStoreSub } from "./shell";
 
@@ -45,11 +45,6 @@ export default function StoreHome() {
     const t = setInterval(reload, 30000);
     return () => clearInterval(t);
   }, [reload]);
-
-  async function logout() {
-    await api("POST", "/api/auth/logout").catch(() => {});
-    window.location.href = "/login";
-  }
 
   return (
     <>
@@ -94,9 +89,6 @@ export default function StoreHome() {
             </Link>
           );
         })}
-        <button onClick={logout} className="mt-6 self-center text-[13px] font-bold text-bad underline">
-          تسجيل خروج
-        </button>
       </div>
     </>
   );

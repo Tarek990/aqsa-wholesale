@@ -43,7 +43,7 @@ export default function PayPage() {
 
   return (
     <>
-      <MobileHeader title="الدفع" back="/merchant/account" />
+      <MobileHeader title="الدفع" back="/merchant/wallet" />
       <div className="flex flex-col gap-3.5 p-4">
         <div className="flex flex-col gap-1 rounded-3xl bg-brand p-4 text-white">
           <span className="text-sm opacity-85">إجمالي الباقي عليك</span>
@@ -64,7 +64,7 @@ export default function PayPage() {
           <Box className="flex flex-col gap-3 p-4">
             <strong className="text-base">الوصل اتبعت للأدمن</strong>
             <Note>دفعة {egp(done)} مستنية موافقة الأدمن. أول ما يوافق هتتخصم من حسابك ويوصلك إشعار.</Note>
-            <Link href="/merchant/account" className="grid h-[50px] place-items-center rounded-2xl bg-brand-2 font-bold text-white">
+            <Link href="/merchant/wallet" className="grid h-[50px] place-items-center rounded-2xl bg-brand-2 font-bold text-white">
               شوف كشف الحساب
             </Link>
           </Box>

@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { BottomNav } from "@/components/mobile";
 import { api } from "@/lib/api-client";
 
 type Me = { id: string; role: string; name: string; phone: string };
@@ -50,7 +51,15 @@ export function StoreShell({ children }: { children: ReactNode }) {
 
   return (
     <StoreCtx.Provider value={value}>
-      <div className="mx-auto min-h-screen max-w-xl bg-[#f6f7f7] pb-10">{children}</div>
+      <div className="mx-auto min-h-screen max-w-xl bg-[#f6f7f7] pb-24">{children}</div>
+      <BottomNav
+        t="teal"
+        tabs={[
+          { href: "/store", label: "الأوردرات", icon: "M9 4h6v3H9zM6 6h12v15H6zM9 11h6M9 15h4", active: path === "/store" || path.startsWith("/store/orders") },
+          { href: "/store/notifications", label: "الإشعارات", icon: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0", active: path.startsWith("/store/notifications"), badge: unread },
+          { href: "/store/account", label: "حسابي", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6", active: path.startsWith("/store/account") },
+        ]}
+      />
     </StoreCtx.Provider>
   );
 }

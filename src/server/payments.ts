@@ -19,7 +19,7 @@ const egp = (p: number) => `${toPounds(p).toLocaleString("en-US")} ج.م`;
 export async function merchantHome(merchantId: string) {
   const db = await getDb();
   const [u] = await db
-    .select({ name: users.name, phone: users.phone, shopName: merchantProfiles.shopName, discountBp: merchantProfiles.discountBp, creditLimit: merchantProfiles.creditLimit })
+    .select({ name: users.name, phone: users.phone, shopName: merchantProfiles.shopName, address: merchantProfiles.address, discountBp: merchantProfiles.discountBp, creditLimit: merchantProfiles.creditLimit })
     .from(users)
     .leftJoin(merchantProfiles, eq(merchantProfiles.userId, users.id))
     .where(eq(users.id, merchantId));
@@ -30,6 +30,7 @@ export async function merchantHome(merchantId: string) {
     name: u?.name,
     phone: u?.phone,
     shopName: u?.shopName,
+    address: u?.address ?? null,
     discountPct: toPct(u?.discountBp ?? 0),
     balance: toPounds(b.balance),
     pending: toPounds(b.pending),
@@ -116,9 +117,9 @@ async function review(adminId: string, id: string, approve: boolean, reason?: st
       .where(eq(payments.id, id));
     if (approve) {
       const b = await merchantBalance(tx, p.merchantId);
-      await notify(tx, [p.merchantId], "الأدمن وافق على دفعتك", `دفعة ${egp(p.amount)} اتأكدت. الباقي عليك دلوقتي ${egp(Math.max(0, b.balance))}.`, "/merchant/account");
+      await notify(tx, [p.merchantId], "الأدمن وافق على دفعتك", `دفعة ${egp(p.amount)} اتأكدت. الباقي عليك دلوقتي ${egp(Math.max(0, b.balance))}.`, "/merchant/wallet");
     } else {
-      await notify(tx, [p.merchantId], "دفعتك اترفضت", `دفعة ${egp(p.amount)} اترفضت.${reason ? ` السبب: ${reason}` : ""} لو في مشكلة كلّم الشركة.`, "/merchant/account");
+      await notify(tx, [p.merchantId], "دفعتك اترفضت", `دفعة ${egp(p.amount)} اترفضت.${reason ? ` السبب: ${reason}` : ""} لو في مشكلة كلّم الشركة.`, "/merchant/wallet");
     }
     await audit(tx, adminId, approve ? "approve" : "reject", "payment", id, { amount: toPounds(p.amount), reason });
     return { ok: true };
@@ -157,7 +158,7 @@ export async function recordPayment(adminId: string, input: z.infer<typeof recor
       })
       .returning({ id: payments.id });
     const b = await merchantBalance(tx, input.merchantId);
-    await notify(tx, [input.merchantId], "اتسجّلت دفعة ليك", `الإدارة سجّلت دفعة ${egp(amount)} (${METHOD_AR[input.method]}). الباقي عليك ${egp(Math.max(0, b.balance))}.`, "/merchant/account");
+    await notify(tx, [input.merchantId], "اتسجّلت دفعة ليك", `الإدارة سجّلت دفعة ${egp(amount)} (${METHOD_AR[input.method]}). الباقي عليك ${egp(Math.max(0, b.balance))}.`, "/merchant/wallet");
     await audit(tx, adminId, "record", "payment", p.id, input);
     return { id: p.id };
   });

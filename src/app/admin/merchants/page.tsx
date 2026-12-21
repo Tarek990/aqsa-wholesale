@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput, Select } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { PasswordDialog } from "@/components/password-dialog";
@@ -261,7 +261,7 @@ function MerchantForm({
           </Field>
           {!initial && (
             <Field label="الباسورد" error={fields.password} hint="6 حروف على الأقل. ابعتهوله بنفسك.">
-              <Input value={f.password} onChange={set("password")} dir="ltr" className="text-left" required minLength={6} />
+              <PasswordInput value={f.password} onChange={set("password")} autoComplete="new-password" required minLength={6} />
             </Field>
           )}
           <Field label="نسبة الخصم %" error={fields.discountPct} hint="بتتطبق على كل منتجاته.">

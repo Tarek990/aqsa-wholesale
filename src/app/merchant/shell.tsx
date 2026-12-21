@@ -9,6 +9,7 @@ export type Home = {
   name: string;
   phone: string;
   shopName: string | null;
+  address: string | null;
   discountPct: number;
   balance: number;
   pending: number;
@@ -42,7 +43,8 @@ const ICONS = {
   products: "M3 9l9-6 9 6v11H3zM9 20v-6h6v6",
   cart: "M3 4h2l2.4 11h11L21 8H6.2M9 20h.01M18 20h.01",
   orders: "M8 4h11v16H5V7zM8 4v3H5M9 11h7M9 15h7",
-  account: "M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2",
+  wallet: "M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2",
+  account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6",
 };
 
 export function MerchantShell({ children }: { children: ReactNode }) {
@@ -121,7 +123,8 @@ export function MerchantShell({ children }: { children: ReactNode }) {
           { href: "/merchant", label: "المنتجات", icon: ICONS.products, active: is("/merchant") },
           { href: "/merchant/cart", label: "السلة", icon: ICONS.cart, active: is("/merchant/cart"), badge: count },
           { href: "/merchant/orders", label: "أوردراتي", icon: ICONS.orders, active: is("/merchant/orders") },
-          { href: "/merchant/account", label: "حسابي", icon: ICONS.account, active: is("/merchant/account") || is("/merchant/pay") },
+          { href: "/merchant/wallet", label: "محفظتي", icon: ICONS.wallet, active: is("/merchant/wallet") || is("/merchant/pay") },
+          { href: "/merchant/account", label: "حسابي", icon: ICONS.account, active: is("/merchant/account") },
         ]}
       />
     </MerchantCtx.Provider>

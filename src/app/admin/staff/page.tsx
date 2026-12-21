@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead } from "@/components/ui";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput } from "@/components/ui";
 import { PasswordDialog } from "@/components/password-dialog";
 import { api, ApiClientError } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
@@ -165,7 +165,7 @@ function StaffForm({ initial, onClose, onSaved }: { initial: Staff | null; onClo
         </Field>
         {!initial && (
           <Field label="الباسورد" error={fields.password} hint="6 حروف على الأقل.">
-            <Input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} dir="ltr" className="text-left" required minLength={6} />
+            <PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" required minLength={6} />
           </Field>
         )}
         {err && <Alert>{err}</Alert>}

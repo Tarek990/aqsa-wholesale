@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 type BtnKind = "primary" | "ghost" | "danger" | "soft";
 const btn: Record<BtnKind, string> = {
@@ -36,6 +36,29 @@ export const inputCls =
 
 export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={`${inputCls} ${p.className ?? ""}`} />;
+}
+
+// Password field with an eye button to show or hide what was typed.
+export function PasswordInput({ className = "", ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input {...p} type={show ? "text" : "password"} dir="ltr" className={`${inputCls} pl-11 text-left ${className}`} />
+      <button
+        type="button"
+        onClick={() => setShow((s) => !s)}
+        aria-label={show ? "اخفي الباسورد" : "اعرض الباسورد"}
+        aria-pressed={show}
+        className="absolute inset-y-0 left-0 grid w-11 place-items-center text-muted hover:text-ink"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {show && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+    </div>
+  );
 }
 
 export function Select(p: React.SelectHTMLAttributes<HTMLSelectElement>) {
