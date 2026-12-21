@@ -129,9 +129,9 @@ export default function CartPage() {
                 <span>{quote ? egp(quote.origTotal) : "…"}</span>
               </div>
               {quote && quote.discount > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted">الخصم</span>
-                  <span className="text-ok">− {egp(quote.discount)}</span>
+                <div className="flex justify-between text-red-600">
+                  <span>الخصم</span>
+                  <span>− {egp(quote.discount)}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-dashed border-line pt-2 text-lg font-extrabold">
