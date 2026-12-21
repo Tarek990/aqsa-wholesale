@@ -4,6 +4,9 @@ import { useState } from "react";
 import { api, ApiClientError } from "@/lib/api-client";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
+// Same rule as the server: spaces and invisible characters never count.
+const noSpaces = (s: string) => s.replace(/[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "");
+
 const HOME: Record<string, string> = { admin: "/admin", merchant: "/merchant", storekeeper: "/store" };
 
 export function LoginForm() {
@@ -19,7 +22,7 @@ export function LoginForm() {
     setErr(null);
     setFields({});
     try {
-      const u = await api<{ role: string }>("POST", "/api/auth/login", { phone, password });
+      const u = await api<{ role: string }>("POST", "/api/auth/login", { phone: noSpaces(phone), password: noSpaces(password) });
       window.location.href = HOME[u.role] ?? "/";
     } catch (e) {
       const ae = e as ApiClientError;

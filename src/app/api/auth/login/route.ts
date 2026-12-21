@@ -6,7 +6,7 @@ import { checkThrottle, clearFails, createSession, recordFail, verifyPassword } 
 import { ApiError, body, handler, json } from "@/lib/http";
 import * as v from "@/lib/validation";
 
-const input = z.object({ phone: v.phone, password: z.string().min(1, "اكتب الباسورد.").max(100) });
+const input = z.object({ phone: v.phone, password: z.string().transform(v.stripSpaces).pipe(z.string().min(1, "اكتب الباسورد.").max(100)) });
 
 // POST /api/auth/login  { phone, password }  -> sets the session cookie
 export const POST = handler(async (req) => {
