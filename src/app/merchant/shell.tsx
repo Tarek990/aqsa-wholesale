@@ -131,5 +131,5 @@ export function MerchantShell({ children }: { children: ReactNode }) {
 // "محمد قدري · خصمك 33%"
 export function useSub() {
   const { home } = useMerchant();
-  return home ? `${home.name} · خصمك ${home.discountPct.toLocaleString("ar-EG")}%` : "";
+  return home ? `${home.name} · خصمك ${home.discountPct.toLocaleString("ar-EG-u-nu-latn")}%` : "";
 }

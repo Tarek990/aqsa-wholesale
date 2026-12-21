@@ -52,15 +52,15 @@ export async function uploadImage(blob: Blob): Promise<{ id: string; url: string
 }
 
 export const dateAr = (d: string | Date | null | undefined) =>
-  d ? new Date(d).toLocaleDateString("ar-EG", { day: "numeric", month: "long" }) : "";
+  d ? new Date(d).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long" }) : "";
 export const timeAgoAr = (d: string | Date) => {
   const s = (Date.now() - new Date(d).getTime()) / 1000;
   if (s < 60) return "دلوقتي";
-  if (s < 3600) return `من ${Math.floor(s / 60).toLocaleString("ar-EG")} دقيقة`;
-  if (s < 86400) return `من ${Math.floor(s / 3600).toLocaleString("ar-EG")} ساعة`;
+  if (s < 3600) return `من ${Math.floor(s / 60).toLocaleString("ar-EG-u-nu-latn")} دقيقة`;
+  if (s < 86400) return `من ${Math.floor(s / 3600).toLocaleString("ar-EG-u-nu-latn")} ساعة`;
   if (s < 172800) return "امبارح";
   return dateAr(d);
 };
 
-// Order numbers and counts without thousands separators: #١٠٠٤
-export const num = (n: number | null | undefined) => (n == null ? "" : n.toLocaleString("ar-EG", { useGrouping: false }));
+// Order numbers and counts without thousands separators: #1004
+export const num = (n: number | null | undefined) => (n == null ? "" : n.toLocaleString("ar-EG-u-nu-latn", { useGrouping: false }));

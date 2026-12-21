@@ -42,7 +42,7 @@ export default function OrdersPage() {
             </div>
             <div className="flex justify-between text-sm text-muted">
               <span>
-                {dateAr(o.createdAt)} · {o.lineCount.toLocaleString("ar-EG")} أصناف
+                {dateAr(o.createdAt)} · {o.lineCount.toLocaleString("ar-EG-u-nu-latn")} أصناف
               </span>
               <span className="font-bold text-ink">{egp(o.amount)}</span>
             </div>

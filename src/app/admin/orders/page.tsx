@@ -202,7 +202,7 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
               </>
             ) : (
               <span>
-                القيمة التقريبية: <b>{egp(o.estimatedTotal)}</b>
+                الاجمالى  : <b>{egp(o.estimatedTotal)}</b>
               </span>
             )}
           </div>

@@ -69,7 +69,7 @@ export default function ProductsPage() {
                 {p.discountPct > 0 && <span className="text-xs text-[#8a8396] line-through">{egp(p.units.pack.price)}</span>}
               </span>
               <span className="text-[11px] text-muted">سعر الباكو</span>
-              {p.specialDiscount && <span className="self-start rounded-lg bg-warn-bg px-2 py-0.5 text-xs font-extrabold text-warn">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG")}%</span>}
+              {p.specialDiscount && <span className="self-start rounded-lg bg-warn-bg px-2 py-0.5 text-xs font-extrabold text-warn">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>}
             </button>
           ))}
         </div>
@@ -99,9 +99,9 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
             {p.size ? ` · مقاس ${p.size}` : ""}
           </span>
           <span className="text-[13px] text-muted">
-            الكرتونة = {p.packsPerCarton.toLocaleString("ar-EG")} باكو · الباكو = {p.piecesPerPack.toLocaleString("ar-EG")} قطعة
+            الكرتونة = {p.packsPerCarton.toLocaleString("ar-EG-u-nu-latn")} باكو · الباكو = {p.piecesPerPack.toLocaleString("ar-EG-u-nu-latn")} قطعة
           </span>
-          {p.specialDiscount && <span className="self-start rounded-lg bg-warn-bg px-2 py-0.5 text-xs font-extrabold text-warn">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG")}%</span>}
+          {p.specialDiscount && <span className="self-start rounded-lg bg-warn-bg px-2 py-0.5 text-xs font-extrabold text-warn">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>}
         </div>
         <div className="flex flex-col gap-2">
           <span className="text-sm font-bold">اختار الوحدة</span>
@@ -127,7 +127,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
           <span className="text-[15px] font-bold">الكمية</span>
           <Stepper value={qty} onChange={setQty} min={u.min} suffix={UNIT_AR[unit]} />
         </div>
-        <p className="text-[13px] text-muted">أقل كمية: {u.min.toLocaleString("ar-EG")} {UNIT_AR[unit]}</p>
+        <p className="text-[13px] text-muted">أقل كمية: {u.min.toLocaleString("ar-EG-u-nu-latn")} {UNIT_AR[unit]}</p>
         <MBtn
           disabled={home ? !home.canOrder : false}
           onClick={() => {

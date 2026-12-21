@@ -63,7 +63,7 @@ export function BellLink({ href, unread, t = "brand" }: { href: string; unread: 
       </svg>
       {unread > 0 && (
         <span className="absolute -top-1 -left-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#d9a520] px-1 text-[11px] font-extrabold text-[#2b1e00]">
-          {unread > 99 ? "99+" : unread.toLocaleString("ar-EG")}
+          {unread > 99 ? "99+" : unread.toLocaleString("ar-EG-u-nu-latn")}
         </span>
       )}
     </Link>
@@ -90,7 +90,7 @@ export function BottomNav({ tabs, t = "brand" }: { tabs: Tab[]; t?: Theme }) {
           {tab.label}
           {!!tab.badge && (
             <span className="absolute top-0.5 right-1/2 -mr-6 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#d9a520] px-1 text-[11px] text-[#2b1e00]">
-              {tab.badge.toLocaleString("ar-EG")}
+              {tab.badge.toLocaleString("ar-EG-u-nu-latn")}
             </span>
           )}
         </Link>
@@ -267,4 +267,4 @@ export function Center({ children }: { children: ReactNode }) {
 
 export const UNIT_AR = { piece: "قطعة", pack: "باكو", carton: "كرتونة" } as const;
 export type UnitKey = keyof typeof UNIT_AR;
-export const qtyAr = (n: number, u: UnitKey) => `${n.toLocaleString("ar-EG")} ${UNIT_AR[u]}`;
+export const qtyAr = (n: number, u: UnitKey) => `${n.toLocaleString("ar-EG-u-nu-latn")} ${UNIT_AR[u]}`;
