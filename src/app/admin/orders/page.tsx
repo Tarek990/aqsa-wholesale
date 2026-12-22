@@ -4,8 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useState } from "react";
 import { ArchAvatar } from "@/components/brand";
 import { Icon } from "@/components/icons";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, SearchInput, Tabs } from "@/components/ui";
-import { api, ApiClientError, dateAr, egp, num } from "@/lib/api-client";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, NumberInput, PageHead, SearchInput, Tabs } from "@/components/ui";
+import { api, ApiClientError, dateAr, egp, lastActionAr, num } from "@/lib/api-client";
 import { LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
@@ -15,6 +15,7 @@ type Row = {
   number: number;
   status: "new" | "preparing" | "prepared" | "cancelled";
   createdAt: string;
+  updatedAt: string;
   estimatedTotal: number;
   finalTotal: number | null;
   merchantName: string;
@@ -117,7 +118,12 @@ function Orders() {
                       </div>
                     </div>
                   </td>
-                  <td data-label="التاريخ">{dateAr(o.createdAt)}</td>
+                  <td data-label="التاريخ">
+                    <div>
+                      {dateAr(o.createdAt)}
+                      {lastActionAr(o) && <div className="text-xs text-muted">{lastActionAr(o)}</div>}
+                    </div>
+                  </td>
                   <td data-label="أصناف">{num(o.lineCount)}</td>
                   <td data-label="القيمة">
                     <div>
@@ -365,16 +371,12 @@ function CorrectForm({ o, onCancel, onSaved }: { o: Detail; onCancel: () => void
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Input
-                type="number"
-                min={0}
-                max={l.qtyOrdered}
-                step={1}
+              <NumberInput
                 required
                 className="!w-24"
                 aria-label={`الكمية الصح من ${l.productName}`}
                 value={qty[l.id]}
-                onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
+                onValue={(v) => setQty({ ...qty, [l.id]: v })}
               />
               <span className="w-12 text-sm text-muted">{UNIT[l.unit]}</span>
             </div>
@@ -382,7 +384,7 @@ function CorrectForm({ o, onCancel, onSaved }: { o: Detail; onCancel: () => void
         ))}
       </div>
       <Field label="خصم إضافي على الأوردر بالجنيه (اختياري)" error={fields.extraDiscount}>
-        <Input type="number" min={0} step="0.01" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="0" />
+        <NumberInput decimals={2} value={extra} onValue={setExtra} placeholder="0" />
       </Field>
       <Field label="سبب التعديل (التاجر هيشوفه)" error={fields.reason}>
         <Input value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} placeholder="مثلًا: رجّع 2 باكو" />

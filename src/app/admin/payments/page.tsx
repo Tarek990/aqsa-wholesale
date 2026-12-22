@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArchAvatar } from "@/components/brand";
 import { Icon } from "@/components/icons";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select, Tabs } from "@/components/ui";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, NumberInput, PageHead, Select, Tabs } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp } from "@/lib/api-client";
 import { LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
@@ -257,7 +257,7 @@ function RecordDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
         </Field>
         {m && <Alert tone="warn">عليه دلوقتي {egp(m.balance)}</Alert>}
         <Field label="المبلغ (ج.م)" error={fields.amount}>
-          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          <NumberInput decimals={2} value={amount} onValue={setAmount} required />
         </Field>
         <Field label="الطريقة" error={fields.method}>
           <Select value={method} onChange={(e) => setMethod(e.target.value)}>

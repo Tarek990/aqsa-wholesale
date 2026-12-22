@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
@@ -25,7 +25,8 @@ export const POST = handler(async (req) => {
   if (!u.active) throw new ApiError(403, "suspended", "الحساب ده موقوف. كلّم الشركة.");
 
   await clearFails(key);
-  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, u.id));
+  // Logging in is not a change to the account, so it must not move it up the lists.
+  await db.update(users).set({ lastLoginAt: new Date(), updatedAt: sql`${users.updatedAt}` }).where(eq(users.id, u.id));
   await createSession(u);
   return json({ id: u.id, role: u.role, name: u.name, phone: u.phone });
 });

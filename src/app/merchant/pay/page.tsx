@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Box, MBtn, MobileHeader, Note, PhotoPicker } from "@/components/mobile";
 import { DetailSkeleton, LoadError } from "@/components/states";
-import { Field, Input, Select } from "@/components/ui";
+import { Field, Input, NumberInput, Select } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { useMerchant } from "../shell";
@@ -22,7 +22,6 @@ export default function PayPage() {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [done, setDone] = useState<number | null>(null);
 
-  const toNum = (s: string) => Number(s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[,٬\s]/g, "").replace("٫", "."));
 
   async function submit() {
     if (!img) return;
@@ -30,7 +29,7 @@ export default function PayPage() {
     setErr(null);
     setFields({});
     try {
-      const n = toNum(amount);
+      const n = Number(amount);
       await api("POST", "/api/merchant/payments", { amount: n, method, reference: reference || null, receiptImageId: img.id });
       toast.ok("الوصل اتبعت للأدمن.");
       setDone(n);
@@ -72,7 +71,7 @@ export default function PayPage() {
 
   // What is left after the receipts the admin hasn't checked yet.
   const left = Math.max(0, home.balance - home.pending);
-  const over = toNum(amount) - left;
+  const over = Number(amount) - left;
 
   return (
     <>
@@ -117,7 +116,7 @@ export default function PayPage() {
             </button>
             <Note tone="brand">اكتب المبلغ اللي حوّلته بالظبط. (قراية الوصل بالـ AI هتشتغل لما نوصّل مفتاح الـ AI.)</Note>
             <Field label="المبلغ اللي دفعته (ج.م)" error={fields.amount}>
-              <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="مثلًا 1000" className="h-12 text-base" />
+              <NumberInput decimals={2} value={amount} onValue={setAmount} placeholder="مثلًا 1000" className="h-12 text-base" />
             </Field>
             {over > 0.004 && <Note>المبلغ ده أكتر من الباقي عليك بـ {egp(over)}. لو حوّلته فعلًا كمّل، والفرق هيبقى رصيد ليك عند الشركة.</Note>}
             <Field label="طريقة الدفع" error={fields.method}>

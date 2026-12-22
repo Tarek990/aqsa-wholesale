@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArchAvatar } from "@/components/brand";
 import { Icon } from "@/components/icons";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, NumberInput, PageHead, PasswordInput, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { LoadError } from "@/components/states";
@@ -283,14 +283,14 @@ function MerchantForm({
             </Field>
           )}
           <Field label="نسبة الخصم %" error={fields.discountPct} hint="بتتطبق على كل منتجاته.">
-            <Input type="number" min={0} max={100} step="0.01" value={f.discountPct} onChange={set("discountPct")} />
+            <NumberInput decimals={2} value={f.discountPct} onValue={(v) => setF({ ...f, discountPct: v })} />
           </Field>
           <Field
             label="أقصى مبلغ يبقى عليه (اختياري)"
             error={fields.creditLimit}
             hint="اللي عليه + أوردراته اللي لسه ما اتجهزتش مش هيعدّوا الرقم ده. سيبه فاضي = مفيش حد."
           >
-            <Input type="number" min={0} step="0.01" value={f.creditLimit} onChange={set("creditLimit")} placeholder="من غير حد" />
+            <NumberInput decimals={2} value={f.creditLimit} onValue={(v) => setF({ ...f, creditLimit: v })} placeholder="من غير حد" />
           </Field>
           <Field label="العنوان (اختياري)" error={fields.address}>
             <Input value={f.address} onChange={set("address")} />
@@ -320,14 +320,11 @@ function MerchantForm({
                       </option>
                     ))}
                 </Select>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
+                <NumberInput
+                  decimals={2}
                   className="!w-28"
                   value={s.discountPct}
-                  onChange={(e) => setSpecials(specials.map((x, j) => (j === i ? { ...x, discountPct: e.target.value } : x)))}
+                  onValue={(v) => setSpecials(specials.map((x, j) => (j === i ? { ...x, discountPct: v } : x)))}
                   aria-label="النسبة"
                 />
                 <span className="text-sm text-muted">%</span>

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, NumberInput, PageHead, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
 import { api, ApiClientError, egp, uploadImage } from "@/lib/api-client";
 import { compressImage } from "@/lib/image";
 import { LoadError } from "@/components/states";
@@ -302,25 +302,25 @@ function ProductForm({
             </Select>
           </Field>
           <Field label="عدد القطع في الباكو" error={fields.piecesPerPack}>
-            <Input type="number" min={1} step={1} value={f.piecesPerPack} onChange={set("piecesPerPack")} required />
+            <NumberInput value={f.piecesPerPack} onValue={(v) => setF({ ...f, piecesPerPack: v })} required />
           </Field>
           <Field label="عدد البواكي في الكرتونة" error={fields.packsPerCarton}>
-            <Input type="number" min={1} step={1} value={f.packsPerCarton} onChange={set("packsPerCarton")} required />
+            <NumberInput value={f.packsPerCarton} onValue={(v) => setF({ ...f, packsPerCarton: v })} required />
           </Field>
           <Field label="سعر القطعة (ج.م)" error={fields.piecePrice}>
-            <Input type="number" min={0} step="0.01" value={f.piecePrice} onChange={set("piecePrice")} required />
+            <NumberInput decimals={2} value={f.piecePrice} onValue={(v) => setF({ ...f, piecePrice: v })} required />
           </Field>
           <Field label="سعر الباكو (ج.م)" error={fields.packPrice}>
-            <Input type="number" min={0} step="0.01" value={f.packPrice} onChange={set("packPrice")} required />
+            <NumberInput decimals={2} value={f.packPrice} onValue={(v) => setF({ ...f, packPrice: v })} required />
           </Field>
           <Field label="سعر الكرتونة (ج.م)" error={fields.cartonPrice}>
-            <Input type="number" min={0} step="0.01" value={f.cartonPrice} onChange={set("cartonPrice")} required />
+            <NumberInput decimals={2} value={f.cartonPrice} onValue={(v) => setF({ ...f, cartonPrice: v })} required />
           </Field>
           <Field label="أقل طلب (بالباكو)" error={fields.minPacks}>
-            <Input type="number" min={1} step={1} value={f.minPacks} onChange={set("minPacks")} required />
+            <NumberInput value={f.minPacks} onValue={(v) => setF({ ...f, minPacks: v })} required />
           </Field>
           <Field label="أقصى طلب في الأوردر (بالباكو، اختياري)" error={fields.maxPacks}>
-            <Input type="number" min={1} step={1} value={f.maxPacks} onChange={set("maxPacks")} placeholder="سيبها فاضية = من غير حد" />
+            <NumberInput value={f.maxPacks} onValue={(v) => setF({ ...f, maxPacks: v })} placeholder="سيبها فاضية = من غير حد" />
           </Field>
         </div>
         <ImageField value={f.imageUrl} error={fields.imageUrl} onChange={(url) => setF({ ...f, imageUrl: url })} />

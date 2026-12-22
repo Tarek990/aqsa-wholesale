@@ -283,20 +283,33 @@ S("5. Storekeeper: preparing");
 
 r = await sk1("GET", "/api/store/orders?status=new");
 check("STR-01", "order appears in storekeeper 'new' list", r.data?.orders?.some((o) => o.id === o1), r.data?.counts);
-// Newest first in every list.
+// Latest action first in every list.
 const desc = (a) => a.every((x, i) => !i || a[i - 1] >= x);
 const extra = [];
 for (let i = 0; i < 2; i++) extra.push((await mA("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 2 }]))).data?.id);
 let nums = (await sk1("GET", "/api/store/orders?status=new")).data.orders.map((o) => o.number);
 check("SRT-01", "storekeeper: newest order on top", nums.length > 1 && desc(nums), nums);
+r = await mA("PUT", `/api/merchant/orders/${extra[0]}`, order([{ productId: p1, unit: "pack", qty: 3 }]));
+const tops = [
+  (await sk1("GET", "/api/store/orders?status=new")).data.orders[0]?.id,
+  (await mA("GET", "/api/merchant/orders")).data[0]?.id,
+  (await admin("GET", "/api/admin/orders")).data[0]?.id,
+  (await admin("GET", "/api/admin/dashboard")).data.latest[0]?.id,
+];
+check("SRT-04", "editing an older order moves it to the top for everyone", r.status === 200 && tops.every((id) => id === extra[0]), { edited: extra[0], tops });
 for (const id of extra) await mA("POST", `/api/merchant/orders/${id}/cancel`, {});
 const adminNews = (await admin("GET", "/api/notifications")).data.items;
 check("NOT-05", "admin is told when a merchant cancels", adminNews.some((n) => n.title.includes("اتلغى")), adminNews.slice(0, 3));
-nums = (await admin("GET", "/api/admin/orders")).data.map((o) => o.number);
-check("SRT-02", "admin: newest order on top", nums.length > 1 && desc(nums), nums);
+const acts = (await admin("GET", "/api/admin/orders")).data.map((o) => o.updatedAt);
+check("SRT-02", "admin: latest action on top", acts.length > 1 && desc(acts), acts);
+const topMerchant = async () => (await admin("GET", "/api/admin/merchants")).data[0]?.id;
+const topBefore = await topMerchant();
+await client("merchant")("POST", "/api/auth/login", { phone: phoneOf(4), password: "Merch#1234" });
+check("SRT-05", "the merchant with the latest order is on top, and logging in moves nobody", topBefore === mAId && (await topMerchant()) === mAId, { topBefore, mAId });
+await admin("PATCH", `/api/admin/products/${p1}`, { visible: true });
 const adminIds = (await admin("GET", "/api/admin/products")).data.filter((p) => p.visible).map((p) => p.id);
 const shopIds = (await mA("GET", "/api/merchant/catalog")).data.products.map((p) => p.id);
-check("SRT-03", "merchant: newest product on top, same order as the dashboard", shopIds.length > 1 && adminIds.join() === shopIds.join(), { adminIds, shopIds });
+check("SRT-03", "merchant: last edited product on top, same order as the dashboard", shopIds.length > 1 && shopIds[0] === p1 && adminIds.join() === shopIds.join(), { adminIds, shopIds });
 r = await sk1("GET", `/api/store/orders/${o1}`);
 const keys = deepKeys(r.data);
 check("STR-02", "storekeeper sees NO prices or totals", !["unitPrice", "price", "net", "total", "estimatedTotal", "finalTotal", "discountBp"].some((k) => keys.has(k)), [...keys]);
@@ -663,6 +676,8 @@ check("RND-03", "placed order estimate == quote total", r.data?.estimatedTotal =
 
 /* ═════════════ 15. CLEAN UP & CASCADE DELETE ═════════════ */
 S("15. Delete with history");
+const payActs = (await admin("GET", "/api/admin/payments")).data.map((p) => p.reviewedAt ?? p.createdAt);
+check("SRT-06", "admin payments: latest action on top", payActs.length > 1 && desc(payActs), payActs);
 
 r = await admin("DELETE", `/api/admin/merchants/${mAId}`);
 check("DEL-01", "delete merchant A removes him with orders and payments", r.status === 200, r.body);

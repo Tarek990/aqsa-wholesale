@@ -23,7 +23,7 @@ type Day = { day: string; prepared: number; collected: number };
 type Dashboard = {
   week: { days: Day[]; prepared: number; collected: number };
   debtors: { id: string; name: string; shopName: string | null; balance: number; creditLimit: number | null }[];
-  latest: { id: string; number: number; status: "new" | "preparing" | "prepared" | "cancelled"; merchantName: string; createdAt: string; total: number; lineCount: number }[];
+  latest: { id: string; number: number; status: "new" | "preparing" | "prepared" | "cancelled"; merchantName: string; updatedAt: string; total: number; lineCount: number }[];
 };
 
 const ST = { new: ["جديد", "brand"], preparing: ["بيتجهز", "warn"], prepared: ["اتجهز", "ok"], cancelled: ["ملغي", "muted"] } as const;
@@ -171,7 +171,7 @@ function Latest({ list }: { list: Dashboard["latest"] }) {
             <span className="min-w-0 flex-1">
               <span className="block truncate font-bold">{o.merchantName}</span>
               <span className="block text-[13px] text-muted">
-                أوردر #{num(o.number)}، {timeAgoAr(o.createdAt)}
+                أوردر #{num(o.number)}، {timeAgoAr(o.updatedAt)}
               </span>
             </span>
             <Chip tone={ST[o.status][1]}>{ST[o.status][0]}</Chip>

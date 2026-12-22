@@ -73,13 +73,13 @@ export async function merchantBalance(db: Exec, merchantId: string) {
 export async function merchantCatalog(merchantId: string) {
   const db = await getDb();
   const info = await merchantInfo(db, merchantId);
-  const cats = await db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(desc(categories.createdAt));
+  const cats = await db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(desc(categories.updatedAt), desc(categories.createdAt));
   const rows = await db
     .select({ p: products, categoryName: categories.name })
     .from(products)
     .innerJoin(categories, eq(categories.id, products.categoryId))
     .where(eq(products.visible, true))
-    .orderBy(desc(products.createdAt));
+    .orderBy(desc(products.updatedAt), desc(products.createdAt));
   const usedCats = new Set(rows.map((r) => r.p.categoryId));
   return {
     discountPct: toPct(info.discountBp),
@@ -349,7 +349,7 @@ function displayStatus(status: OrderStatus, lines: { qtyOrdered: number; qtyPrep
 
 export async function merchantOrders(merchantId: string) {
   const db = await getDb();
-  const list = await db.select().from(orders).where(eq(orders.merchantId, merchantId)).orderBy(desc(orders.number));
+  const list = await db.select().from(orders).where(eq(orders.merchantId, merchantId)).orderBy(desc(orders.updatedAt), desc(orders.number));
   const ids = list.map((o) => o.id);
   const lines = ids.length ? await db.select().from(orderLines).where(inArray(orderLines.orderId, ids)) : [];
   const paidMap = await paidPerOrder(db, merchantId);
@@ -366,6 +366,7 @@ export async function merchantOrders(merchantId: string) {
       amount: toPounds(o.status === "prepared" ? due : o.estimatedTotal),
       remaining: o.status === "prepared" ? toPounds(Math.max(0, due - paid)) : null,
       createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
     };
   });
 }
@@ -422,6 +423,7 @@ export async function storeOrders(status: "new" | "preparing" | "prepared") {
       number: orders.number,
       status: orders.status,
       createdAt: orders.createdAt,
+      updatedAt: orders.updatedAt,
       preparingStartedAt: orders.preparingStartedAt,
       preparedAt: orders.preparedAt,
       merchantName: users.name,
@@ -433,7 +435,7 @@ export async function storeOrders(status: "new" | "preparing" | "prepared") {
     .innerJoin(users, eq(users.id, orders.merchantId))
     .leftJoin(merchantProfiles, eq(merchantProfiles.userId, orders.merchantId))
     .where(eq(orders.status, status))
-    .orderBy(desc(status === "prepared" ? orders.preparedAt : status === "preparing" ? orders.preparingStartedAt : orders.number))
+    .orderBy(desc(orders.updatedAt), desc(orders.number))
     .limit(status === "prepared" ? 100 : 500);
   const counts = await db
     .select({ status: orders.status, n: sql<number>`count(*)::int` })
@@ -573,6 +575,7 @@ export async function adminOrders(opts: { status?: OrderStatus; q?: string }) {
       number: orders.number,
       status: orders.status,
       createdAt: orders.createdAt,
+      updatedAt: orders.updatedAt,
       preparedAt: orders.preparedAt,
       estimatedTotal: orders.estimatedTotal,
       finalTotal: orders.finalTotal,
@@ -585,7 +588,7 @@ export async function adminOrders(opts: { status?: OrderStatus; q?: string }) {
     .innerJoin(users, eq(users.id, orders.merchantId))
     .leftJoin(merchantProfiles, eq(merchantProfiles.userId, orders.merchantId))
     .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(orders.number))
+    .orderBy(desc(orders.updatedAt), desc(orders.number))
     .limit(300);
   return rows.map((r) => ({
     ...r,

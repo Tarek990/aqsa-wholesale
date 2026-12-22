@@ -68,6 +68,10 @@ async function request<T>(method: string, path: string, data?: unknown): Promise
 export const egp = (n: number | null | undefined) =>
   n == null ? "—" : `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ج.م`;
 
+// "Last action" text for a row, or null when nothing happened after it was created.
+export const lastActionAr = (r: { createdAt: string; updatedAt: string }) =>
+  Date.parse(r.updatedAt) - Date.parse(r.createdAt) > 60_000 ? `آخر حركة ${timeAgoAr(r.updatedAt)}` : null;
+
 // Uploads one image (already compressed) and returns its id.
 export async function uploadImage(blob: Blob): Promise<{ id: string; url: string }> {
   try {

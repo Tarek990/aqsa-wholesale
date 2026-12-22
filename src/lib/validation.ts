@@ -34,7 +34,7 @@ export const percent = z.number().min(0, "النسبة من 0 لـ 100.").max(10
 export const money = z
   .number()
   .min(0, "المبلغ ما ينفعش يكون سالب.")
-  .max(100_000_000)
+  .max(100_000_000, "أقصى مبلغ 100 مليون جنيه.")
   .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "أقصى حاجة قرشين بعد العلامة.");
 
 export const uuid = z.string().uuid("رقم تعريفي غلط.");

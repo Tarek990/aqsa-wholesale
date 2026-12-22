@@ -129,7 +129,13 @@ export async function listMerchants(opts: { q?: string; status?: "active" | "sus
     .from(users)
     .leftJoin(merchantProfiles, eq(merchantProfiles.userId, users.id))
     .where(and(...conds))
-    .orderBy(desc(users.createdAt));
+    // Latest action first: his details, his orders or his payments.
+    .orderBy(
+      desc(sql`greatest(${users.updatedAt}, ${merchantProfiles.updatedAt},
+        (select max(${orders.updatedAt}) from ${orders} where ${orders.merchantId} = ${users.id}),
+        (select max(${payments.updatedAt}) from ${payments} where ${payments.merchantId} = ${users.id}))`),
+      desc(users.createdAt),
+    );
   return rows.map(shapeMerchant);
 }
 
@@ -203,7 +209,7 @@ export async function updateMerchant(actorId: string, id: string, input: z.infer
       await tx
         .insert(merchantProfiles)
         .values({ userId: id, ...profilePatch })
-        .onConflictDoUpdate({ target: merchantProfiles.userId, set: profilePatch });
+        .onConflictDoUpdate({ target: merchantProfiles.userId, set: { ...profilePatch, updatedAt: new Date() } });
 
     await audit(tx, actorId, "update", "merchant", id, input);
   });
@@ -226,6 +232,7 @@ export async function setSpecialDiscounts(actorId: string, id: string, input: z.
       await tx
         .insert(merchantProductDiscounts)
         .values(input.items.map((i) => ({ merchantId: id, productId: i.productId, discountBp: toBp(i.discountPct) })));
+    await tx.update(users).set({ updatedAt: new Date() }).where(eq(users.id, id));
     await audit(tx, actorId, "set_special_discounts", "merchant", id, input.items);
   });
   return getMerchant(id);
@@ -323,7 +330,11 @@ function shapeStaff(u: typeof users.$inferSelect) {
 
 export async function listStaff() {
   const db = await getDb();
-  const rows = await db.select().from(users).where(eq(users.role, "storekeeper")).orderBy(desc(users.createdAt));
+  const rows = await db.select().from(users).where(eq(users.role, "storekeeper")).orderBy(
+    // Latest action first: his account, or an order he started or finished.
+    desc(sql`greatest(${users.updatedAt}, (select max(greatest(${orders.preparingStartedAt}, ${orders.preparedAt})) from ${orders} where ${orders.preparedBy} = ${users.id}))`),
+    desc(users.createdAt),
+  );
   return rows.map(shapeStaff);
 }
 

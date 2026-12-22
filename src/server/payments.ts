@@ -48,14 +48,14 @@ export async function merchantStatement(merchantId: string) {
   const db = await getDb();
   const b = await merchantBalance(db, merchantId);
   const ords = await db
-    .select({ id: orders.id, number: orders.number, at: orders.preparedAt, total: orders.finalTotal })
+    .select({ id: orders.id, number: orders.number, at: orders.preparedAt, correctedAt: orders.correctedAt, total: orders.finalTotal })
     .from(orders)
     .where(and(eq(orders.merchantId, merchantId), eq(orders.status, "prepared")));
   const pays = await db.select().from(payments).where(eq(payments.merchantId, merchantId));
   const moves = [
-    ...ords.map((o) => ({ type: "order" as const, id: o.id, label: `أوردر #${o.number}`, at: o.at, amount: toPounds(o.total ?? 0), status: "prepared" })),
-    ...pays.map((p) => ({ type: "payment" as const, id: p.id, label: `دفعة ${METHOD_AR[p.method]}`, at: p.createdAt, amount: toPounds(p.amount), status: p.status, rejectReason: p.rejectReason })),
-  ].sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+    ...ords.map((o) => ({ type: "order" as const, id: o.id, label: `أوردر #${o.number}`, at: o.at, last: o.correctedAt ?? o.at, amount: toPounds(o.total ?? 0), status: "prepared" })),
+    ...pays.map((p) => ({ type: "payment" as const, id: p.id, label: `دفعة ${METHOD_AR[p.method]}`, at: p.createdAt, last: p.reviewedAt ?? p.createdAt, amount: toPounds(p.amount), status: p.status, rejectReason: p.rejectReason })),
+  ].sort((a, b) => (b.last?.getTime() ?? 0) - (a.last?.getTime() ?? 0)); // latest action first
   return { due: toPounds(b.due), paid: toPounds(b.paid), pending: toPounds(b.pending), balance: toPounds(b.balance), moves };
 }
 
@@ -103,7 +103,7 @@ export async function adminPayments(status?: "pending" | "approved" | "rejected"
     .innerJoin(users, eq(users.id, payments.merchantId))
     .leftJoin(merchantProfiles, eq(merchantProfiles.userId, payments.merchantId))
     .where(status ? eq(payments.status, status) : undefined)
-    .orderBy(desc(payments.createdAt))
+    .orderBy(desc(payments.updatedAt), desc(payments.createdAt))
     .limit(300);
   return rows.map((r) => ({ ...r, amount: toPounds(r.amount) }));
 }

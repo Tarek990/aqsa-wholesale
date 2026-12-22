@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { BellLink, Center, MobileHeader } from "@/components/mobile";
 import { ListSkeleton, LoadError } from "@/components/states";
-import { dateAr, egp, num } from "@/lib/api-client";
+import { dateAr, egp, lastActionAr, num } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { useMerchant, useSub } from "../shell";
 import { StatusPill } from "../status";
 
-type Row = { id: string; number: number; status: string; displayStatus: string; lineCount: number; amount: number; remaining: number | null; createdAt: string };
+type Row = { id: string; number: number; status: string; displayStatus: string; lineCount: number; amount: number; remaining: number | null; createdAt: string; updatedAt: string };
 
 export default function OrdersPage() {
   const { home } = useMerchant();
@@ -38,6 +38,7 @@ export default function OrdersPage() {
               <span className="text-[13px] text-muted">
                 {dateAr(o.createdAt)} · <span className="font-bold text-ink">{egp(o.amount)}</span>
               </span>
+              {lastActionAr(o) && <span className="text-xs text-muted">{lastActionAr(o)}</span>}
             </div>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-muted" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" />

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BellLink, Center, MobileHeader } from "@/components/mobile";
 import { ListSkeleton, LoadError } from "@/components/states";
-import { num, timeAgoAr } from "@/lib/api-client";
+import { lastActionAr, num, timeAgoAr } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { useStore, useStoreSub } from "./shell";
 
@@ -13,6 +13,7 @@ type Row = {
   number: number;
   status: string;
   createdAt: string;
+  updatedAt: string;
   preparingStartedAt: string | null;
   preparedAt: string | null;
   merchantName: string;
@@ -72,7 +73,7 @@ export default function StoreHome() {
         {data && !switching && !data.orders.length && <Center>مفيش أوردرات هنا دلوقتي.</Center>}
         {!switching && data?.orders.map((o) => {
           const [label, cls] = STORE_STATUS[o.status] ?? STORE_STATUS.new;
-          const when = o.status === "prepared" ? `اتجهز ${timeAgoAr(o.preparedAt!)}` : `وصل ${timeAgoAr(o.createdAt)}`;
+          const when = o.status === "prepared" ? `اتجهز ${timeAgoAr(o.preparedAt!)}` : (lastActionAr(o) ?? `وصل ${timeAgoAr(o.createdAt)}`);
           return (
             <Link key={o.id} href={`/store/orders/${o.id}`} className="flex flex-col gap-1.5 rounded-2xl border border-[#e5ebea] bg-white p-3.5">
               <div className="flex items-center justify-between">

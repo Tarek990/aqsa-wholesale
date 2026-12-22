@@ -29,11 +29,11 @@ export async function dashboard() {
         where ${users.role} = 'merchant') m
       where balance > 0 order by balance desc limit 5`),
     rows<{ id: string; number: number; status: string; name: string; at: string | Date; total: string; lines: number }>(sql`
-      select ${orders.id} as id, ${orders.number} as number, ${orders.status} as status, ${users.name} as name, ${orders.createdAt} as at,
+      select ${orders.id} as id, ${orders.number} as number, ${orders.status} as status, ${users.name} as name, ${orders.updatedAt} as at,
         coalesce(${orders.finalTotal}, ${orders.estimatedTotal}) as total,
         (select count(*) from ${orderLines} where ${orderLines.orderId} = ${orders.id})::int as lines
       from ${orders} join ${users} on ${users.id} = ${orders.merchantId}
-      order by ${orders.number} desc limit 6`),
+      order by ${orders.updatedAt} desc, ${orders.number} desc limit 6`),
   ]);
 
   const pounds = (v: string | null) => Number(v ?? 0) / 100;
@@ -48,6 +48,6 @@ export async function dashboard() {
       balance: pounds(m.balance),
       creditLimit: m.credit_limit == null ? null : pounds(m.credit_limit),
     })),
-    latest: latest.map((o) => ({ id: o.id, number: o.number, status: o.status, merchantName: o.name, createdAt: new Date(o.at).toISOString(), total: pounds(o.total), lineCount: o.lines })),
+    latest: latest.map((o) => ({ id: o.id, number: o.number, status: o.status, merchantName: o.name, updatedAt: new Date(o.at).toISOString(), total: pounds(o.total), lineCount: o.lines })),
   };
 }

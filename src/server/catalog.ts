@@ -26,7 +26,7 @@ export async function listCategories() {
       productCount: sql<number>`(select count(*) from ${products} where ${products.categoryId} = ${categories.id})::int`,
     })
     .from(categories)
-    .orderBy(desc(categories.createdAt));
+    .orderBy(desc(categories.updatedAt), desc(categories.createdAt));
 }
 
 export async function createCategory(actorId: string, input: z.infer<typeof categoryInput>) {
@@ -69,11 +69,11 @@ const productFields = {
   piecePrice: v.money,
   packPrice: v.money,
   cartonPrice: v.money,
-  piecesPerPack: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
-  packsPerCarton: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
-  minPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000),
+  piecesPerPack: z.number().int().min(1, "لازم 1 على الأقل.").max(100000, "أقصى رقم 100000."),
+  packsPerCarton: z.number().int().min(1, "لازم 1 على الأقل.").max(100000, "أقصى رقم 100000."),
+  minPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000, "أقصى رقم 100000."),
   // Optional most per order, in packs. Null = no limit.
-  maxPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000).optional().nullable(),
+  maxPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000, "أقصى رقم 100000.").optional().nullable(),
   visible: z.boolean(),
 };
 // Defaults only when creating. An update must never fill in a field it wasn't sent
@@ -131,7 +131,7 @@ export async function listProducts(opts: { q?: string; categoryId?: string; visi
     .from(products)
     .leftJoin(categories, eq(categories.id, products.categoryId))
     .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(products.createdAt));
+    .orderBy(desc(products.updatedAt), desc(products.createdAt));
   return rows.map((r) => shapeProduct({ ...r.p, categoryName: r.categoryName }));
 }
 

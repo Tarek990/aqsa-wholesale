@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { RowsSkeleton } from "./states";
 
@@ -61,6 +61,65 @@ export const inputCls =
 
 export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={`${inputCls} ${p.className ?? ""}`} />;
+}
+
+// Keeps digits only (Arabic digits become 0-9), with up to `decimals` digits after the point.
+function cleanNumber(text: string, decimals: number) {
+  const t = text
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/٫/g, ".")
+    .replace(/[^\d.]/g, "");
+  const [int, ...rest] = t.split(".");
+  const whole = int.replace(/^0+(?=\d)/, "");
+  if (!decimals || !rest.length) return whole;
+  return `${whole || "0"}.${rest.join("").slice(0, decimals)}`;
+}
+
+const groupDigits = (v: string) => {
+  const [int, dec] = v.split(".");
+  return int.replace(/\B(?=(\d{3})+$)/g, ",") + (dec === undefined ? "" : `.${dec}`);
+};
+
+// Number field: accepts digits only, no arrows, and shows big numbers as 1,500,000.
+// `value` and `onValue` use the plain number as text ("1500000").
+export function NumberInput({
+  value,
+  onValue,
+  decimals = 0,
+  className = "",
+  ...p
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange"> & { value: string; onValue: (v: string) => void; decimals?: number }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null); // digits (and point) before the cursor
+  const shown = groupDigits(value);
+
+  // The commas move while typing, so put the cursor back after the same digit.
+  useLayoutEffect(() => {
+    if (caret.current == null || !ref.current) return;
+    let i = 0;
+    for (let left = caret.current; i < shown.length && left > 0; i++) if (shown[i] !== ",") left--;
+    ref.current.setSelectionRange(i, i);
+    caret.current = null;
+  });
+
+  return (
+    <input
+      {...p}
+      ref={ref}
+      type="text"
+      inputMode={decimals ? "decimal" : "numeric"}
+      autoComplete="off"
+      dir={value ? "ltr" : undefined}
+      value={shown}
+      onChange={(e) => {
+        const next = cleanNumber(e.target.value, decimals);
+        const before = cleanNumber(e.target.value.slice(0, e.target.selectionStart ?? undefined), decimals);
+        caret.current = Math.min(before.length, next.length);
+        onValue(next);
+      }}
+      className={`${inputCls} text-right ${className}`}
+    />
+  );
 }
 
 // Password field with an eye button to show or hide what was typed.
