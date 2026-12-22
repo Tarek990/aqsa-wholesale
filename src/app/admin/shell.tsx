@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Logo } from "@/components/brand";
 import { Icon, type IconName } from "@/components/icons";
 import { LogoutButton } from "@/components/logout-button";
+import { PushSync } from "@/components/push-card";
 import { api } from "@/lib/api-client";
 
 type Me = { id: string; role: string; name: string; phone: string };
@@ -20,6 +21,7 @@ const NAV: { href: string; label: string; icon: IconName }[] = [
   { href: "/admin/payments", label: "المدفوعات", icon: "payments" },
   { href: "/admin/merchants", label: "التجار", icon: "merchants" },
   { href: "/admin/products", label: "المنتجات", icon: "products" },
+  { href: "/admin/reports", label: "التقارير", icon: "chart" },
   { href: "/admin/staff", label: "أمناء المخزن", icon: "staff" },
   { href: "/admin/notifications", label: "الإشعارات", icon: "bell" },
   { href: "/admin/settings", label: "الإعدادات", icon: "settings" },
@@ -86,6 +88,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen lg:flex">
+      <PushSync />
       <header className="sticky top-0 z-30 flex items-center gap-3 bg-night px-4 py-2.5 text-white lg:hidden">
         <button onClick={() => setMenu(true)} aria-label="افتح القايمة" aria-expanded={menu} className="grid size-11 place-items-center rounded-xl bg-white/10">
           <Icon name="menu" size={22} />

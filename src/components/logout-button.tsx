@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api-client";
+import { turnOffPush } from "@/lib/push-client";
 
 // The same red button in the three apps, so it is always clear what it does.
 export function LogoutButton({ className = "" }: { className?: string }) {
   const [busy, setBusy] = useState(false);
   async function logout() {
     setBusy(true);
+    // The next person on this device must not get his notifications. Never blocks logging out.
+    await Promise.race([turnOffPush(true).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     await api("POST", "/api/auth/logout").catch(() => {});
     window.location.href = "/login";
   }

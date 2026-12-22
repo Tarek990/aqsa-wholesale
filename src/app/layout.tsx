@@ -11,7 +11,7 @@ const kufi = Reem_Kufi({ variable: "--font-kufi", subsets: ["arabic", "latin"], 
 export const metadata: Metadata = {
   title: "الأقصى لتجار الجملة",
   description: "سيستم الأقصى لتجار الجملة",
-  icons: { icon: "/logo.jpg" },
+  icons: { icon: "/logo.jpg", apple: "/apple-touch-icon.png" },
   robots: { index: false, follow: false },
 };
 

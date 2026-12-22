@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import { AdminMessage, Box, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
 import { DetailSkeleton, LoadError } from "@/components/states";
+import { PdfButtons } from "@/components/pdf-buttons";
 import { Confirm } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp, num } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
+import { ReorderButton } from "../../reorder";
 import { useMerchant } from "../../shell";
 import { StatusPill } from "../../status";
 
@@ -176,8 +178,10 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
                 ادفع وارفع الوصل
               </Link>
             )}
+            <PdfButtons path={`/api/merchant/orders/${o.id}/pdf`} name={`invoice-${o.number}`} label="فاتورة PDF" />
           </>
         )}
+        {!o.canEdit && <ReorderButton id={o.id} number={o.number} className="h-[52px] rounded-2xl border-2 border-brand-2 bg-white text-base text-brand-2" />}
       </div>
       <Confirm
         open={cancelOpen}

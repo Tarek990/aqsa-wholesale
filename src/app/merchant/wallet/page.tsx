@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArchCard } from "@/components/brand";
 import { BellLink, Box, Center, MobileHeader, Note } from "@/components/mobile";
+import { PdfButtons } from "@/components/pdf-buttons";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
@@ -58,6 +59,7 @@ export default function WalletPage() {
               </Box>
             </div>
             {data.pending > 0 && <Note>فيه دفعات بـ {egp(data.pending)} مستنية موافقة الأدمن.</Note>}
+            <PdfButtons path="/api/merchant/statement/pdf" name="statement" label="كشف حساب PDF" />
             <strong className="mt-1 text-[15px]">التحويلات</strong>
             {!data.moves.length && <Center>لسه مفيش حركات. أول ما أوردر يتجهز هيظهر هنا.</Center>}
             {data.moves.map((m) => {

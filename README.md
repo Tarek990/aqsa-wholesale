@@ -63,6 +63,9 @@ All need the admin session cookie (`POST /api/auth/login`). Errors look like `{ 
 | PATCH, DELETE | /api/admin/categories/:id | delete only if empty |
 | GET, POST | /api/admin/products | `?q=&categoryId=&visible=` |
 | GET, PATCH, DELETE | /api/admin/products/:id | delete only if never ordered |
+| GET, POST, PUT | /api/admin/products/excel | GET downloads the list (.xlsx); POST checks an edited file and says what would change; PUT saves it (same file + `token` from POST) |
+| GET | /api/admin/reports | `?days=7\|30\|90\|365\|0&quiet=7\|14\|30\|60`: best products, top merchants, who stopped ordering or paying |
+| GET | /api/admin/orders/:id/pdf, /api/admin/merchants/:id/statement/pdf | invoice of a prepared order, account statement |
 | GET | /api/admin/orders | `?status=new\|preparing\|prepared\|cancelled&q=` |
 | GET | /api/admin/orders/:id | lines with prices, paid, remaining |
 | POST | /api/admin/orders/:id/cancel | `{ reason? }`, only before it is prepared |
@@ -79,6 +82,8 @@ Merchant (`/merchant` app):
 | GET, POST | /api/merchant/orders | POST `{ items: [{ productId, unit: piece\|pack\|carton, qty }], notes? }` |
 | GET, PUT | /api/merchant/orders/:id | PUT replaces the items, only while status = new |
 | POST | /api/merchant/orders/:id/cancel | only while status = new |
+| GET | /api/merchant/orders/:id/reorder | what can be ordered again today; nothing is ordered |
+| GET | /api/merchant/orders/:id/pdf, /api/merchant/statement/pdf | invoice, account statement |
 | GET | /api/merchant/statement | totals + every order and payment |
 | POST | /api/merchant/payments | `{ amount, method, reference?, receiptImageId }` |
 
@@ -98,7 +103,12 @@ Everyone:
 | POST | /api/uploads | multipart `file` (JPG/PNG/WEBP, 5 MB). Merchant = receipt, storekeeper = invoice photo. Returns `{ id, url }` |
 | GET | /api/files/:id | the image, only for people allowed to see it |
 | GET, POST | /api/notifications | list (+ unread count); POST marks all read |
+| GET, POST, DELETE | /api/push | phone notifications for this device; POST /api/push/test sends a trial one |
 | GET, PATCH | /api/admin/settings | company name, InstaPay, wallet, phone |
+
+## Phone notifications
+
+Web Push (`src/server/push.ts`, `public/sw.js`). No setup: the signing key is derived from `SESSION_SECRET`. On iPhone the site must first be added to the home screen.
 
 ## Deploy (Vercel + Neon)
 

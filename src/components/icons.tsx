@@ -20,6 +20,12 @@ const P = {
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   tag: "M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01",
+  file: "M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7",
+  share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8",
+  download: "M12 3v12M8 11l4 4 4-4M4 20h16",
+  upload: "M12 16V4M8 8l4-4 4 4M4 20h16",
+  box: "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9",
+  chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10",
   chevron: "M15 6l-6 6 6 6",
 } as const;
 export type IconName = keyof typeof P;

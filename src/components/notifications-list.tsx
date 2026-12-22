@@ -5,12 +5,22 @@ import { useEffect } from "react";
 import { api, timeAgoAr } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { Center } from "./mobile";
+import { PushCard } from "./push-card";
 import { ListSkeleton, LoadError } from "./states";
 
 type N = { id: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string };
 
+export function NotificationsList(p: { onRead?: () => void; dot?: string }) {
+  return (
+    <>
+      <PushCard />
+      <List {...p} />
+    </>
+  );
+}
+
 // Shows my notifications and marks them read once seen.
-export function NotificationsList({ onRead, dot = "#5e2b8c" }: { onRead?: () => void; dot?: string }) {
+function List({ onRead, dot = "#5e2b8c" }: { onRead?: () => void; dot?: string }) {
   const { data, error, loading, reload } = useData<{ unread: number; items: N[] }>("/api/notifications");
   useEffect(() => {
     if (data && data.unread > 0) api("POST", "/api/notifications", undefined, { silent: true }).then(() => onRead?.(), () => {});

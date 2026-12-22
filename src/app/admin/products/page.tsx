@@ -8,6 +8,7 @@ import { compressImage } from "@/lib/image";
 import { LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
+import { ExcelDialog } from "./excel-dialog";
 
 type Category = { id: string; name: string; sortOrder: number; productCount: number };
 type Product = {
@@ -25,6 +26,7 @@ type Product = {
   minPacks: number;
   maxPacks: number | null;
   visible: boolean;
+  outOfStock: boolean;
 };
 
 export default function ProductsPage() {
@@ -35,6 +37,7 @@ export default function ProductsPage() {
   const cats = useData<Category[]>("/api/admin/categories");
   const [form, setForm] = useState<Product | "new" | null>(null);
   const [showCats, setShowCats] = useState(false);
+  const [excel, setExcel] = useState(false);
   const [del, setDel] = useState<Product | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -45,11 +48,11 @@ export default function ProductsPage() {
     cats.reload();
   };
 
-  async function toggle(p: Product) {
+  async function change(p: Product, patch: { visible?: boolean; outOfStock?: boolean }, done: string) {
     setBusyId(p.id);
     try {
-      await api("PATCH", `/api/admin/products/${p.id}`, { visible: !p.visible });
-      toast.ok(p.visible ? `${p.name} اتخفى من التجار.` : `${p.name} بقى ظاهر للتجار.`);
+      await api("PATCH", `/api/admin/products/${p.id}`, patch);
+      toast.ok(done);
       products.reload();
     } catch {} // api() already showed the error
     setBusyId(null);
@@ -78,7 +81,11 @@ export default function ProductsPage() {
         title="المنتجات"
         sub="الأسعار هنا قبل خصم التاجر. أي تعديل في السعر بيتطبق على الأوردرات الجديدة بس."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button kind="ghost" onClick={() => setExcel(true)}>
+              <Icon name="upload" size={18} />
+              ملف Excel
+            </Button>
             <Button kind="ghost" onClick={() => setShowCats(true)}>
               <Icon name="tag" size={18} />
               الأقسام
@@ -161,7 +168,12 @@ export default function ProductsPage() {
                       <div className="text-xs text-muted">{p.maxPacks != null ? `أقصى ${p.maxPacks} باكو` : "من غير حد أقصى"}</div>
                     </div>
                   </td>
-                  <td data-label="الحالة">{p.visible ? <Chip tone="ok">ظاهر</Chip> : <Chip tone="muted">مخفي</Chip>}</td>
+                  <td data-label="الحالة">
+                    <div className="flex flex-wrap gap-1">
+                      {p.visible ? <Chip tone="ok">ظاهر</Chip> : <Chip tone="muted">مخفي</Chip>}
+                      {p.outOfStock && <Chip tone="bad">خلص من المخزن</Chip>}
+                    </div>
+                  </td>
                   <td className="cell-actions">
                     <div className="flex w-full justify-end gap-2">
                       <Button size="sm" kind="soft" className="max-lg:flex-1" disabled={busyId === p.id} onClick={() => setForm(p)}>
@@ -171,7 +183,8 @@ export default function ProductsPage() {
                         label={`خيارات ${p.name}`}
                         disabled={busyId === p.id}
                         items={[
-                          { label: p.visible ? "إخفاء من التجار" : "إظهار للتجار", icon: "eye", onClick: () => toggle(p) },
+                          { label: p.outOfStock ? "رجع المخزن" : "خلص من المخزن", icon: "box", onClick: () => change(p, { outOfStock: !p.outOfStock }, p.outOfStock ? `${p.name} رجع متاح للطلب.` : `${p.name} بقى مكتوب عليه «خلص من المخزن».`) },
+                          { label: p.visible ? "إخفاء من التجار" : "إظهار للتجار", icon: "eye", onClick: () => change(p, { visible: !p.visible }, p.visible ? `${p.name} اتخفى من التجار.` : `${p.name} بقى ظاهر للتجار.`) },
                           { label: "حذف المنتج", icon: "trash", danger: true, onClick: () => setDel(p) },
                         ]}
                       />
@@ -192,6 +205,15 @@ export default function ProductsPage() {
           onSaved={(msg) => {
             setForm(null);
             toast.ok(msg);
+            reloadAll();
+          }}
+        />
+      )}
+      {excel && (
+        <ExcelDialog
+          onClose={() => setExcel(false)}
+          onSaved={() => {
+            setExcel(false);
             reloadAll();
           }}
         />
@@ -242,6 +264,7 @@ function ProductForm({
     maxPacks: s(initial?.maxPacks ?? undefined),
     imageUrl: initial?.imageUrl ?? "",
     visible: initial?.visible ?? true,
+    outOfStock: initial?.outOfStock ?? false,
   });
   const [err, setErr] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -267,6 +290,7 @@ function ProductForm({
       maxPacks: f.maxPacks.trim() === "" ? null : num(f.maxPacks),
       imageUrl: f.imageUrl || null,
       visible: f.visible,
+      outOfStock: f.outOfStock,
     };
     try {
       if (initial) await api("PATCH", `/api/admin/products/${initial.id}`, payload);
@@ -327,6 +351,10 @@ function ProductForm({
         <label className="flex items-center gap-2 text-sm font-bold">
           <input type="checkbox" className="size-4 accent-brand" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} />
           ظاهر للتجار
+        </label>
+        <label className="flex items-center gap-2 text-sm font-bold">
+          <input type="checkbox" className="size-4 accent-brand" checked={f.outOfStock} onChange={(e) => setF({ ...f, outOfStock: e.target.checked })} />
+          خلص من المخزن (التاجر بيشوفه بس مش بيقدر يطلبه)
         </label>
         <p className="text-xs text-muted">الخصم بيتحدد من صفحة التجار، لكل تاجر نسبته، ومعاها خصم خاص لمنتجات معيّنة لو حبيت.</p>
         {err && <Alert>{err}</Alert>}

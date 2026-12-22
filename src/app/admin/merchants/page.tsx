@@ -7,6 +7,7 @@ import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { LoadError } from "@/components/states";
+import { openPdf, sendPdf } from "@/lib/pdf-client";
 import { toast } from "@/lib/toast";
 import { PasswordDialog } from "@/components/password-dialog";
 
@@ -135,6 +136,8 @@ export default function MerchantsPage() {
                         label={`خيارات ${m.name}`}
                         disabled={busyId === m.id}
                         items={[
+                          { label: "كشف حساب PDF", icon: "file", onClick: () => openPdf(`/api/admin/merchants/${m.id}/statement/pdf`) },
+                          { label: "ابعت كشف الحساب", icon: "share", onClick: () => sendPdf(`/api/admin/merchants/${m.id}/statement/pdf`, `statement-${m.phone}`) },
                           { label: "تغيير الباسورد", icon: "key", onClick: () => open(m, (d) => setAction({ kind: "password", m: d })) },
                           m.active
                             ? { label: "إيقاف الحساب", icon: "pause", onClick: () => open(m, (d) => setAction({ kind: "suspend", m: d })) }

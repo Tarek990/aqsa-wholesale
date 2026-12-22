@@ -5,6 +5,7 @@ import { BellLink, Center, MobileHeader } from "@/components/mobile";
 import { ListSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp, lastActionAr, num } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
+import { ReorderButton } from "../reorder";
 import { useMerchant, useSub } from "../shell";
 import { StatusPill } from "../status";
 
@@ -29,7 +30,8 @@ export default function OrdersPage() {
           </Center>
         )}
         {data?.map((o) => (
-          <Link key={o.id} href={`/merchant/orders/${o.id}`} className="flex items-center gap-3 rounded-2xl border border-soft-2 bg-white px-3.5 py-3 active:bg-[#f6f2fa]">
+          <div key={o.id} className="overflow-hidden rounded-2xl border border-soft-2 bg-white">
+          <Link href={`/merchant/orders/${o.id}`} className="flex items-center gap-3 px-3.5 py-3 active:bg-[#f6f2fa]">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex items-center gap-2">
                 <strong className="text-base">أوردر #{num(o.number)}</strong>
@@ -44,6 +46,8 @@ export default function OrdersPage() {
               <path d="M15 6l-6 6 6 6" />
             </svg>
           </Link>
+          {(o.status === "prepared" || o.status === "cancelled") && <ReorderButton id={o.id} number={o.number} className="h-11 w-full border-t border-soft-2 text-sm text-brand active:bg-soft" />}
+          </div>
         ))}
       </div>
     </>

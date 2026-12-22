@@ -12,7 +12,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // PGlite (the local database) ships WebAssembly files and must not be bundled.
-  serverExternalPackages: ["@electric-sql/pglite"],
+  serverExternalPackages: ["@electric-sql/pglite", "pdfkit", "web-push"],
+  // Read from disk when a PDF is made, so they must be shipped with those endpoints.
+  outputFileTracingIncludes: { "/api/**/pdf": ["./assets/fonts/*.ttf", "./public/icon-192.png"] },
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

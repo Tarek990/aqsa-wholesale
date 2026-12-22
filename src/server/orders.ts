@@ -79,7 +79,7 @@ export async function merchantCatalog(merchantId: string) {
     .from(products)
     .innerJoin(categories, eq(categories.id, products.categoryId))
     .where(eq(products.visible, true))
-    .orderBy(desc(products.updatedAt), desc(products.createdAt));
+    .orderBy(products.outOfStock, desc(products.updatedAt), desc(products.createdAt)); // out of stock goes last
   const usedCats = new Set(rows.map((r) => r.p.categoryId));
   return {
     discountPct: toPct(info.discountBp),
@@ -106,6 +106,7 @@ export async function merchantCatalog(merchantId: string) {
         maxPacks: p.maxPacks,
         discountPct: toPct(bp),
         specialDiscount: sp != null,
+        outOfStock: p.outOfStock,
         units: { carton: unit("carton"), pack: unit("pack"), piece: unit("piece") },
       };
     }),
@@ -161,7 +162,7 @@ export async function quoteCart(merchantId: string, input: z.infer<typeof quoteI
   let net = 0;
   const lines = input.items.map((it) => {
     const p = byId.get(it.productId);
-    if (!p || !p.visible) return { productId: it.productId, unit: it.unit, qty: it.qty, available: false as const };
+    if (!p || !p.visible || p.outOfStock) return { productId: it.productId, unit: it.unit, qty: it.qty, available: false as const };
     const price = unitPrice(p, it.unit);
     const unitNet = applyDiscount(price, info.special.get(p.id) ?? info.discountBp);
     const min = minQty(p, it.unit);
@@ -203,6 +204,7 @@ async function priceLines(db: Exec, merchantId: string, input: OrderInput) {
   const lines = [...merged.values()].map((it) => {
     const p = byId.get(it.productId);
     if (!p || !p.visible) throw errors.badRequest("في منتج في السلة مبقاش متاح. شيله وجرّب تاني.");
+    if (p.outOfStock) throw errors.badRequest(`«${p.name}» خلص من المخزن. شيله من السلة وكمّل.`);
     const min = minQty(p, it.unit);
     if (it.qty < min) throw errors.badRequest(`أقل كمية من «${p.name}» هي ${qtyLabel(min, it.unit)}.`);
     const bp = info.special.get(p.id) ?? info.discountBp;
@@ -272,7 +274,7 @@ export async function placeOrder(merchantId: string, merchantName: string, input
       .returning({ id: orders.id, number: orders.number });
     await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: o.id })));
     await notify(tx, await activeStorekeeperIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر فيه ${lines.length} صنف. محتاج يتجهز.${noteText(input.notes)}`, `/store/orders/${o.id}`);
-    await notify(tx, await adminIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر بقيمة تقريبية ${toPounds(total).toLocaleString("en-US")} ج.م.${noteText(input.notes)}`, `/admin/orders`);
+    await notify(tx, await adminIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر بقيمة تقريبية ${toPounds(total).toLocaleString("en-US")} ج.م.${noteText(input.notes)}`, `/admin/orders?open=${o.id}`);
     return { id: o.id, number: o.number };
   });
 }
@@ -298,7 +300,7 @@ export async function editOrder(merchantId: string, merchantName: string, id: st
     await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: id })));
     await tx.update(orders).set({ estimatedTotal: total, notes: input.notes ?? null }).where(eq(orders.id, id));
     await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. بص على الأصناف الجديدة.${noteText(input.notes)}`, `/store/orders/${id}`);
-    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. القيمة التقريبية بقت ${egp(total)}.${noteText(input.notes)}`, "/admin/orders");
+    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. القيمة التقريبية بقت ${egp(total)}.${noteText(input.notes)}`, `/admin/orders?open=${o.id}`);
     return { id, number: o.number };
   });
 }
@@ -312,9 +314,35 @@ export async function cancelOwnOrder(merchantId: string, merchantName: string, i
     if (o.status !== "new") throw tooLate();
     await tx.update(orders).set({ status: "cancelled", cancelledAt: new Date(), cancelledBy: merchantId, cancelReason: "التاجر لغاه" }).where(eq(orders.id, id));
     await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتلغى`, `${merchantName} لغى الأوردر. متجهزوش.`, `/store/orders/${id}`);
-    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتلغى`, `${merchantName} لغى الأوردر قبل ما يتجهز.`, "/admin/orders");
+    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتلغى`, `${merchantName} لغى الأوردر قبل ما يتجهز.`, `/admin/orders?open=${o.id}`);
     return { ok: true };
   });
+}
+
+// "Order again": the lines of an old order that can be ordered today, fitted to today's
+// minimum and maximum, plus what was left out or changed so the merchant is told.
+export async function reorderLines(merchantId: string, id: string) {
+  const db = await getDb();
+  await ownOrder(db, merchantId, id);
+  const ls = await db.select().from(orderLines).where(eq(orderLines.orderId, id));
+  const prods = ls.length ? await db.select().from(products).where(inArray(products.id, ls.map((l) => l.productId))) : [];
+  const byId = new Map(prods.map((p) => [p.id, p]));
+  const lines: { productId: string; unit: Unit; qty: number }[] = [];
+  const skipped: { name: string; reason: "unavailable" | "out_of_stock" }[] = [];
+  const changed: { name: string; from: number; to: number; unit: Unit }[] = [];
+  for (const l of ls) {
+    const p = byId.get(l.productId);
+    const max = p ? maxQty(p, l.unit) : null;
+    const min = p ? minQty(p, l.unit) : 1;
+    if (!p || !p.visible || (max != null && max < min)) skipped.push({ name: l.productName, reason: "unavailable" });
+    else if (p.outOfStock) skipped.push({ name: p.name, reason: "out_of_stock" });
+    else {
+      const qty = Math.min(Math.max(l.qtyOrdered, min), max ?? Infinity);
+      if (qty !== l.qtyOrdered) changed.push({ name: p.name, from: l.qtyOrdered, to: qty, unit: l.unit });
+      lines.push({ productId: p.id, unit: l.unit, qty });
+    }
+  }
+  return { lines, skipped, changed };
 }
 
 /* ───────────── Reading orders ───────────── */

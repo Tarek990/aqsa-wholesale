@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BottomNav } from "@/components/mobile";
+import { PushSync } from "@/components/push-card";
 import { api } from "@/lib/api-client";
 
 type Me = { id: string; role: string; name: string; phone: string };
@@ -57,6 +58,7 @@ export function StoreShell({ children }: { children: ReactNode }) {
 
   return (
     <StoreCtx.Provider value={value}>
+      <PushSync />
       <div className="mx-auto min-h-screen max-w-xl bg-[#f6f7f7] pb-24">{children}</div>
       <BottomNav
         t="teal"

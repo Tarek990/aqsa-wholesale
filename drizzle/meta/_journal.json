@@ -29,6 +29,13 @@
       "when": 1797961939391,
       "tag": "0003_order_corrections_and_login_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797966878145,
+      "tag": "0004_stock_and_push",
+      "breakpoints": true
     }
   ]
 }

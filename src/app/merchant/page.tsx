@@ -6,7 +6,7 @@ import { LoadError, ProductGridSkeleton } from "@/components/states";
 import { egp, num } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
-import { ProductArt, type Catalog, type CatalogProduct } from "./catalog-ui";
+import { OutOfStock, ProductArt, type Catalog, type CatalogProduct } from "./catalog-ui";
 import { useMerchant, useSub } from "./shell";
 import { useQuote } from "./use-quote";
 
@@ -59,7 +59,10 @@ export default function ProductsPage() {
         <div className="grid grid-cols-2 gap-3">
           {list.map((p) => (
             <button key={p.id} onClick={() => setOpen(p)} className="flex flex-col gap-1.5 rounded-2xl border border-soft-2 bg-white p-2.5 text-right">
-              <ProductArt p={p} />
+              <div className={p.outOfStock ? "w-full opacity-45" : "w-full"}>
+                <ProductArt p={p} />
+              </div>
+              {p.outOfStock && <OutOfStock />}
               <span className="text-sm leading-snug font-bold">{p.name}</span>
               <span className="text-xs text-muted">
                 {p.categoryName}
@@ -86,7 +89,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
   const [qty, setQty] = useState(p.units.pack.min);
   const u = p.units[unit];
   // The total on the button is priced by the server.
-  const { quote, fresh, error, retry } = useQuote([{ productId: p.id, unit, qty }]);
+  const { quote, fresh, error, retry } = useQuote(p.outOfStock ? [] : [{ productId: p.id, unit, qty }]);
   const q = quote?.lines[0];
   const line = q?.available ? q : null;
   const dim = fresh ? "" : "opacity-50";
@@ -96,6 +99,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
     <Sheet open onClose={onClose} title={p.name}>
       <div className="flex flex-col gap-4 pb-4">
         <ProductArt p={p} big />
+        {p.outOfStock && <Note tone="bad">المنتج ده خلص من المخزن دلوقتي، فمينفعش تطلبه. هيرجع متاح أول ما الشركة توفّره.</Note>}
         <div className="flex flex-col gap-1">
           <span className="text-sm text-muted">
             {p.categoryName}
@@ -142,7 +146,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
         {!noUnit && atMax && <Note tone="bad">وصلت لأقصى كمية مسموحة من المنتج ده في الأوردر الواحد.</Note>}
 
         {/* Price summary: every number here comes from the server */}
-        <div className={`flex flex-col gap-2 rounded-2xl bg-soft px-3.5 py-3 text-sm transition-opacity ${dim}`}>
+        <div hidden={p.outOfStock} className={`${p.outOfStock ? "hidden" : "flex"} flex-col gap-2 rounded-2xl bg-soft px-3.5 py-3 text-sm transition-opacity ${dim}`}>
           <div className="flex justify-between">
             <span className="text-muted">سعر ال{UNIT_AR[unit]}</span>
             <span className="font-bold">{line ? egp(line.unitPrice) : "…"}</span>
@@ -175,14 +179,14 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
         )}
 
         <MBtn
-          disabled={(home ? !home.canOrder && !cart.editingOrderId : false) || noUnit}
+          disabled={(home ? !home.canOrder && !cart.editingOrderId : false) || noUnit || p.outOfStock}
           onClick={() => {
             addToCart({ productId: p.id, unit, qty });
             toast.ok(`${p.name} اتضاف للسلة.`);
             onClose();
           }}
         >
-          ضيف للسلة
+          {p.outOfStock ? "خلص من المخزن" : "ضيف للسلة"}
         </MBtn>
       </div>
     </Sheet>

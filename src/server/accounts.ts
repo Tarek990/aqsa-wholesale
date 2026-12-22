@@ -8,6 +8,7 @@ import {
   orders,
   payments,
   products,
+  pushSubscriptions,
   users,
 } from "@/db/schema";
 import { errors } from "@/lib/http";
@@ -290,6 +291,8 @@ export async function resetPassword(actorId: string, id: string, role: Role, pas
     .update(users)
     .set({ passwordHash: await hashPassword(password), sessionVersion: sql`${users.sessionVersion} + 1` })
     .where(eq(users.id, id));
+  // Logged out everywhere, so his devices stop getting notifications until he logs in again.
+  await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id));
   await audit(db, actorId, "reset_password", role, id);
 }
 

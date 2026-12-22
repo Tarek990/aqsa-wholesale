@@ -8,6 +8,7 @@ import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal
 import { api, ApiClientError, dateAr, egp, lastActionAr, num } from "@/lib/api-client";
 import { LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
+import { PdfButtons } from "@/components/pdf-buttons";
 import { useData } from "@/lib/use-data";
 
 type Row = {
@@ -272,7 +273,8 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
             </a>
           )}
           {o.status === "prepared" && (
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <PdfButtons path={`/api/admin/orders/${o.id}/pdf`} name={`invoice-${o.number}`} label="فاتورة PDF" />
               <Button kind="soft" onClick={() => setCorrect(true)}>
                 تعديل الأوردر (مرتجع أو خصم)
               </Button>

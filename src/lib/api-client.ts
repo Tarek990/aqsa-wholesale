@@ -14,7 +14,7 @@ export class ApiClientError extends Error {
 }
 
 // Tells the server which app this page belongs to, so it uses that app's login.
-function appHeader(): Record<string, string> {
+export function appHeader(): Record<string, string> {
   if (typeof window === "undefined") return {};
   const app = ["admin", "merchant", "store"].find((a) => window.location.pathname === `/${a}` || window.location.pathname.startsWith(`/${a}/`));
   return app ? { "x-aqsa-app": app } : {};
@@ -67,6 +67,19 @@ async function request<T>(method: string, path: string, data?: unknown): Promise
 
 export const egp = (n: number | null | undefined) =>
   n == null ? "—" : `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ج.م`;
+
+// Sends a file (multipart) and returns the answer. The page shows the error itself.
+export async function sendForm<T>(method: "POST" | "PUT", path: string, form: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method, body: form, headers: appHeader(), signal: AbortSignal.timeout(TIMEOUT_MS * 2) });
+  } catch (e) {
+    throw networkError(e, method);
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiClientError(res.status, body?.error?.message ?? "الملف ما اترفعش. جرّب تاني.", body?.error?.fields);
+  return body.data as T;
+}
 
 // "Last action" text for a row, or null when nothing happened after it was created.
 export const lastActionAr = (r: { createdAt: string; updatedAt: string }) =>

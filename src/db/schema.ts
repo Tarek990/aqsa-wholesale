@@ -106,6 +106,8 @@ export const products = pgTable(
     // Optional: the most a merchant may order of this product in one order, counted in packs.
     maxPacks: integer("max_packs"),
     visible: boolean("visible").notNull().default(true),
+    // Shown to merchants as "out of stock" and can't be ordered.
+    outOfStock: boolean("out_of_stock").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -274,6 +276,22 @@ export const notifications = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+// Phones and browsers that asked for notifications while the site is closed (Web Push).
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("push_user_endpoint_uq").on(t.userId, t.endpoint)],
 );
 
 // Simple key/value company settings (company name, InstaPay number, wallet number...).

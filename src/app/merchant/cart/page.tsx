@@ -22,7 +22,7 @@ export default function CartPage() {
 
   const byId = new Map((data?.products ?? []).map((p) => [p.id, p]));
   const lines = cart.lines.map((l, i) => ({ ...l, i, p: byId.get(l.productId) }));
-  const missing = data ? lines.filter((l) => !l.p) : [];
+  const missing = data ? lines.filter((l) => !l.p || l.p.outOfStock) : [];
   // Every total on this page comes from the server.
   const { quote, fresh, error: quoteError, retry } = useQuote(cart.lines, cart.editingOrderId);
   const qLine = (i: number) => {
@@ -75,6 +75,15 @@ export default function CartPage() {
             </Link>
           </Center>
         )}
+        {!!cart.notice?.length && (
+          <Note>
+            {cart.notice.map((n) => (
+              <span key={n} className="block">
+                {n}
+              </span>
+            ))}
+          </Note>
+        )}
         {missing.length > 0 && <Note tone="bad">في {num(missing.length)} صنف في السلة مبقاش متاح. شيله عشان تكمّل.</Note>}
         {cart.lines.length > 0 && loadError && <LoadError message={loadError} onRetry={reload} busy={loading} />}
         {cart.lines.length > 0 && !data && !loadError && <ListSkeleton rows={cart.lines.length} />}
@@ -94,7 +103,8 @@ export default function CartPage() {
                 </svg>
               </button>
             </div>
-            {l.p && (
+            {l.p?.outOfStock && <span className="text-[13px] font-bold text-bad">خلص من المخزن. شيله من السلة عشان تكمّل.</span>}
+            {l.p && !l.p.outOfStock && (
               <div className="flex items-center justify-between">
                 <Stepper
                   value={l.qty}

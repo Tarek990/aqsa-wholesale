@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BottomNav, type UnitKey } from "@/components/mobile";
+import { PushSync } from "@/components/push-card";
 import { api } from "@/lib/api-client";
 
 export type Home = {
@@ -22,7 +23,7 @@ export type Home = {
 };
 
 export type CartLine = { productId: string; unit: UnitKey; qty: number };
-export type Cart = { lines: CartLine[]; editingOrderId: string | null; editingNumber: number | null; notes: string };
+export type Cart = { lines: CartLine[]; editingOrderId: string | null; editingNumber: number | null; notes: string; notice?: string[] }; // notice: what "order again" left out or changed
 const EMPTY: Cart = { lines: [], editingOrderId: null, editingNumber: null, notes: "" };
 
 type Ctx = {
@@ -126,6 +127,7 @@ export function MerchantShell({ children }: { children: ReactNode }) {
   const is = (p: string) => (p === "/merchant" ? path === "/merchant" : path.startsWith(p));
   return (
     <MerchantCtx.Provider value={value}>
+      <PushSync />
       <div className="mx-auto min-h-screen max-w-xl bg-[#faf8fc] pb-24">{children}</div>
       <BottomNav
         tabs={[

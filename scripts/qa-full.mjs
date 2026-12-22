@@ -4,6 +4,9 @@
 // Creates its own data (random suffix) and removes what it can at the end.
 // Each case has an id (e.g. AUTH-03) so a failure can be reported by id.
 
+import { createECDH, randomBytes } from "node:crypto";
+import writeXlsxFile from "write-excel-file/node";
+
 const BASE = process.argv[2] ?? "http://localhost:3100";
 const results = [];
 let section = "";
@@ -307,7 +310,8 @@ const topBefore = await topMerchant();
 await client("merchant")("POST", "/api/auth/login", { phone: phoneOf(4), password: "Merch#1234" });
 check("SRT-05", "the merchant with the latest order is on top, and logging in moves nobody", topBefore === mAId && (await topMerchant()) === mAId, { topBefore, mAId });
 await admin("PATCH", `/api/admin/products/${p1}`, { visible: true });
-const adminIds = (await admin("GET", "/api/admin/products")).data.filter((p) => p.visible).map((p) => p.id);
+const shown = (await admin("GET", "/api/admin/products")).data.filter((p) => p.visible);
+const adminIds = [...shown.filter((p) => !p.outOfStock), ...shown.filter((p) => p.outOfStock)].map((p) => p.id); // out of stock goes last
 const shopIds = (await mA("GET", "/api/merchant/catalog")).data.products.map((p) => p.id);
 check("SRT-03", "merchant: last edited product on top, same order as the dashboard", shopIds.length > 1 && shopIds[0] === p1 && adminIds.join() === shopIds.join(), { adminIds, shopIds });
 r = await sk1("GET", `/api/store/orders/${o1}`);
@@ -673,6 +677,180 @@ r = await mR("POST", "/api/merchant/orders", order([{ productId: pR, unit: "piec
 const oR = r.data?.id;
 r = await mR("GET", `/api/merchant/orders/${oR}`);
 check("RND-03", "placed order estimate == quote total", r.data?.estimatedTotal === q?.total, { est: r.data?.estimatedTotal, q: q?.total });
+
+/* ═════════════ 16. STOCK, REORDER, PDF, REPORTS, EXCEL, PUSH ═════════════ */
+S("16. Out of stock and order again");
+
+const phoneX = `012${sfx}1`;
+r = await admin("POST", "/api/admin/merchants", { name: "تاجر إضافات", phone: phoneX, password: "Merch#1234", discountPct: 10 });
+const mXId = r.data?.id;
+const mX = client("merchant");
+await mX("POST", "/api/auth/login", { phone: phoneX, password: "Merch#1234" });
+const skX = client("store");
+await skX("POST", "/api/auth/login", { phone: phoneOf(2), password: "Store#1234" });
+const newProd = async (o) => (await admin("POST", "/api/admin/products", prod(o))).data?.id;
+const xA = await newProd({ name: `Stock A ${sfx}` });
+const xB = await newProd({ name: `Stock B ${sfx}` });
+const xC = await newProd({ name: `Stock C ${sfx}` });
+const before30 = (await admin("GET", "/api/admin/reports?days=30")).data;
+
+// Order: 3 packs of A, 2 of B, 4 of C; all prepared. 9 packs x 100 - 10% = 810.
+r = await mX("POST", "/api/merchant/orders", order([{ productId: xA, unit: "pack", qty: 3 }, { productId: xB, unit: "pack", qty: 2 }, { productId: xC, unit: "pack", qty: 4 }]));
+const oX = r.data?.id;
+r = await mX("GET", `/api/merchant/orders/${oX}/pdf`);
+check("PDF-01", "no invoice before the order is prepared -> 409 with message", r.status === 409 && /يتجهز/.test(r.err?.message), r.body);
+await skX("POST", `/api/store/orders/${oX}/start`);
+const linesX = (await skX("GET", `/api/store/orders/${oX}`)).data.lines;
+r = await skX("POST", `/api/store/orders/${oX}/finish`, { lines: linesX.map((l) => ({ lineId: l.id, qtyPrepared: l.qtyOrdered })) });
+check("STK-00", "test order prepared", r.status === 200, r.body);
+
+r = await admin("PATCH", `/api/admin/products/${xB}`, { outOfStock: true });
+check("STK-01", "admin marks a product out of stock", r.status === 200 && r.data?.outOfStock === true && r.data?.visible === true, r.body);
+let shop = (await mX("GET", "/api/merchant/catalog")).data.products;
+check("STK-02", "merchant still sees it, marked, after the available ones", shop.find((p) => p.id === xB)?.outOfStock === true && shop.findIndex((p) => p.id === xB) > shop.findIndex((p) => p.id === xA), shop.map((p) => [p.name, p.outOfStock]));
+r = await mX("POST", "/api/merchant/orders", order([{ productId: xB, unit: "pack", qty: 2 }]));
+check("STK-03", "ordering it is refused and names it", r.status === 400 && r.err?.message.includes(`Stock B ${sfx}`), r.body);
+r = await mX("POST", "/api/merchant/quote", { items: [{ productId: xB, unit: "pack", qty: 2 }, { productId: xA, unit: "pack", qty: 2 }] });
+check("STK-04", "quote skips it and prices the rest", r.data?.lines[0].available === false && r.data?.total === 180, r.body);
+await admin("PATCH", `/api/admin/products/${xC}`, { minPacks: 6 });
+r = await mX("GET", `/api/merchant/orders/${oX}/reorder`);
+check("REO-01", "order again: available lines kept, finished one skipped by name", r.status === 200 && r.data.lines.some((l) => l.productId === xA && l.qty === 3) && !r.data.lines.some((l) => l.productId === xB) && r.data.skipped.some((x) => x.reason === "out_of_stock"), r.body);
+check("REO-02", "order again: quantity raised to today's minimum and reported", r.data.lines.some((l) => l.productId === xC && l.qty === 6) && r.data.changed.some((c) => c.from === 4 && c.to === 6), r.body);
+r = await mX("POST", "/api/merchant/orders", order(r.data.lines));
+check("REO-03", "the suggested lines can be ordered as they are", r.status === 201, r.body);
+await mX("POST", `/api/merchant/orders/${r.data?.id}/cancel`, {});
+await admin("PATCH", `/api/admin/products/${xA}`, { visible: false });
+r = await mX("GET", `/api/merchant/orders/${oX}/reorder`);
+check("REO-04", "hidden product skipped as unavailable", r.data?.skipped.some((x) => x.reason === "unavailable") && r.data?.lines.length === 1, r.body);
+r = await mR("GET", `/api/merchant/orders/${oX}/reorder`);
+check("REO-05", "another merchant can't reorder it -> 404", r.status === 404, r.body);
+await admin("PATCH", `/api/admin/products/${xA}`, { visible: true });
+r = await admin("PATCH", `/api/admin/products/${xB}`, { outOfStock: false });
+r = await mX("POST", "/api/merchant/quote", { items: [{ productId: xB, unit: "pack", qty: 2 }] });
+check("STK-05", "back in stock -> can be ordered again", r.data?.lines[0].available === true, r.body);
+
+S("17. PDF files");
+const isPdf = async (who, path) => {
+  const res = await who("GET", path, undefined, { raw: true });
+  const b = Buffer.from(await res.arrayBuffer());
+  return { status: res.status, type: res.headers.get("content-type"), start: b.subarray(0, 5).toString("latin1"), end: b.subarray(-6).toString("latin1").trim(), size: b.length };
+};
+const goodPdf = (x) => x.status === 200 && x.type === "application/pdf" && x.start === "%PDF-" && x.end === "%%EOF" && x.size > 5000;
+const pdfs = {
+  "PDF-02 merchant invoice": await isPdf(mX, `/api/merchant/orders/${oX}/pdf`),
+  "PDF-03 merchant statement": await isPdf(mX, "/api/merchant/statement/pdf"),
+  "PDF-04 admin invoice": await isPdf(admin, `/api/admin/orders/${oX}/pdf`),
+  "PDF-05 admin statement": await isPdf(admin, `/api/admin/merchants/${mXId}/statement/pdf`),
+};
+for (const [k, x] of Object.entries(pdfs)) check(k.slice(0, 6), `${k.slice(7)} is a real PDF`, goodPdf(x), x);
+const denied = [
+  (await mR("GET", `/api/merchant/orders/${oX}/pdf`)).status,
+  (await mX("GET", `/api/admin/merchants/${mXId}/statement/pdf`)).status,
+  (await skX("GET", `/api/admin/orders/${oX}/pdf`)).status,
+  (await anon("GET", "/api/merchant/statement/pdf")).status,
+];
+check("PDF-06", "other merchant 404, wrong role 403, no login 401", denied.join() === "404,403,403,401", denied);
+r = await admin("GET", `/api/admin/merchants/${sk2Id}/statement/pdf`);
+check("PDF-07", "statement of someone who isn't a merchant -> 404", r.status === 404, r.body);
+
+S("18. Reports");
+r = await admin("GET", "/api/admin/reports?days=30");
+check("REP-01", "sales and order count grew by exactly this order", r.status === 200 && Math.round((r.data.totals.sales - before30.totals.sales) * 100) === 81000 && r.data.totals.orders - before30.totals.orders === 1, { before: before30.totals, after: r.data?.totals });
+const rep0 = (await admin("GET", "/api/admin/reports?days=0")).data;
+const down = (a) => a.every((x, i) => !i || a[i - 1].total >= x.total);
+check("REP-02", "lists are sorted, at most 10", down(rep0.products) && down(rep0.merchants) && rep0.products.length <= 10 && rep0.merchants.length <= 10, rep0);
+check("REP-03", "a merchant who ordered today is not in the follow-up lists", ![...rep0.notOrdering, ...rep0.notPaying].some((m) => m.id === mXId), rep0.notOrdering);
+r = await admin("GET", "/api/admin/reports?days=13");
+check("REP-04", "unknown period -> 400", r.status === 400, r.body);
+r = await mX("GET", "/api/admin/reports");
+check("REP-05", "merchant can't see reports -> 403", r.status === 403, r.body);
+
+S("19. Products from Excel");
+const XL = "/api/admin/products/excel";
+const HEAD = ["القسم", "اسم المنتج", "المقاس", "سعر القطعة", "سعر الباكو", "سعر الكرتونة", "الباكو كام قطعة", "الكرتونة كام باكو", "أقل طلب (باكو)", "أقصى طلب (باكو)", "ظاهر للتجار", "خلص من المخزن", "كود المنتج (ما تغيّرهوش)"];
+const xlsx = async (rows, head = HEAD) => {
+  const f = new FormData();
+  f.append("file", new Blob([await writeXlsxFile([head, ...rows]).toBuffer()]), "products.xlsx");
+  return f;
+};
+const withToken = (f, t) => (f.append("token", t), f);
+r = await admin("GET", XL, undefined, { raw: true });
+const mine = Buffer.from(await r.arrayBuffer());
+check("XLS-01", "download gives a real Excel file", r.status === 200 && mine.subarray(0, 2).toString() === "PK", r.status);
+const whole = new FormData();
+whole.append("file", new Blob([mine]), "products.xlsx");
+r = await admin("POST", XL, whole);
+check("XLS-02", "uploading it unchanged changes nothing", r.status === 200 && !r.data.added.length && !r.data.edited.length && !r.data.problems.length && r.data.same >= 3, r.body);
+
+const catName = `قسم QA ${sfx}`;
+const rowsX = [
+  [catName, `Stock A ${sfx}`, null, 10, "١٢٠", 950, 12, 10, 2, null, "أيوه", "لا", xA],
+  [`قسم إكسل ${sfx}`, `Excel new ${sfx}`, "A4", 5, 50.25, 480, 10, 10, null, null, null, null, null],
+];
+r = await admin("POST", XL, await xlsx(rowsX));
+const pre = r.data;
+check("XLS-03", "preview: one edit (Arabic digits read), one new, one new category", pre?.edited.length === 1 && pre.edited[0].changes.length === 1 && pre.edited[0].changes[0].from === 100 && pre.edited[0].changes[0].to === 120 && pre.added.length === 1 && pre.newCategories.length === 1 && !pre.problems.length, r.body);
+r = await admin("GET", `/api/admin/products/${xA}`);
+check("XLS-04", "preview saves nothing", r.data?.packPrice === 100, r.data?.packPrice);
+r = await admin("PUT", XL, await xlsx(rowsX));
+check("XLS-05", "saving without the preview's token -> 409", r.status === 409, r.body);
+r = await admin("PUT", XL, withToken(await xlsx(rowsX), pre?.token));
+check("XLS-06", "confirm saves both", r.status === 200 && r.data.added === 1 && r.data.edited === 1, r.body);
+const afterX = (await admin("GET", `/api/admin/products?q=${encodeURIComponent(sfx)}`)).data;
+const xNew = afterX.find((p) => p.name === `Excel new ${sfx}`);
+check("XLS-07", "new product has the file's values and the usual defaults", xNew?.packPrice === 50.25 && xNew.minPacks === 1 && xNew.visible === true && xNew.outOfStock === false && xNew.size === "A4" && afterX.find((p) => p.id === xA)?.packPrice === 120, xNew);
+r = await admin("PUT", XL, withToken(await xlsx(rowsX), pre?.token));
+check("XLS-08", "the same confirm twice does not add it twice", r.status >= 400 && (await admin("GET", `/api/admin/products?q=${encodeURIComponent(`Excel new ${sfx}`)}`)).data.length === 1, r.body);
+const badRows = [
+  [catName, "", null, 10, 100, 950, 12, 10, 2, null, "أيوه", "لا", null],
+  [catName, `Bad 1 ${sfx}`, null, -1, 100, 950, 12, 10, 2, null, "أيوه", "لا", null],
+  [catName, `Bad 2 ${sfx}`, null, "abc", 100, 950, 12, 10, 2, null, "أيوه", "لا", null],
+  [catName, `Bad 3 ${sfx}`, null, 10, 100, 950, 12.5, 10, 5, 3, "أيوه", "لا", null],
+  [catName, `Bad 4 ${sfx}`, null, 10, 100, 950, 12, 10, 5, 3, "أيوه", "لا", null],
+  [catName, `Bad 5 ${sfx}`, null, 10, 100, 950, 12, 10, 1, null, "ممكن", "لا", null],
+  [catName, `Bad 6 ${sfx}`, null, 10, 100, 950, 12, 10, 1, null, "لا", "لا", "00000000-0000-4000-8000-000000000000"],
+  [catName, `Stock B ${sfx}`, null, 10, 100, 950, 12, 10, 1, null, "أيوه", "لا", xB],
+  [catName, `Stock B ${sfx}`, null, 10, 100, 950, 12, 10, 1, null, "أيوه", "لا", null],
+];
+r = await admin("POST", XL, await xlsx(badRows));
+const badAt = new Set(r.data?.problems.map((x) => x.row));
+check("XLS-09", "every bad row is reported with its row number", [2, 3, 4, 5, 6, 7, 8, 10].every((n) => badAt.has(n)) && !badAt.has(9), r.data?.problems);
+r = await admin("PUT", XL, withToken(await xlsx(badRows), r.data?.token));
+check("XLS-10", "a file with any problem saves nothing", r.status === 400 && (await admin("GET", `/api/admin/products?q=${encodeURIComponent(`Bad`)}`)).data.every((p) => !p.name.endsWith(sfx)), r.body);
+r = await admin("POST", XL, form());
+check("XLS-11", "an image instead of Excel -> 400", r.status === 400 && /xlsx/.test(r.err?.message), r.body);
+r = await admin("POST", XL, form(new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3, 4, 5, 6]), "application/zip", "x.xlsx"));
+check("XLS-12", "a broken Excel file -> 400, not 500", r.status === 400, r.body);
+r = await admin("POST", XL, await xlsx([["a", "b"]], ["x", "y"]));
+check("XLS-13", "a file without our columns -> 400", r.status === 400, r.body);
+r = await mX("GET", XL);
+check("XLS-14", "merchant can't download or upload the list -> 403", r.status === 403 && (await mX("POST", XL, await xlsx(rowsX))).status === 403, r.body);
+
+S("20. Phone notifications");
+r = await mX("GET", "/api/push");
+check("PSH-01", "public key for the browser", r.status === 200 && Buffer.from(r.data?.publicKey ?? "", "base64url").length === 65, r.body);
+const ecdh = createECDH("prime256v1");
+const sub = (endpoint) => ({ endpoint, keys: { p256dh: ecdh.generateKeys("base64url"), auth: randomBytes(16).toString("base64url") } });
+const bads = [];
+for (const u of ["http://localhost:3100/api", "https://169.254.169.254/x", "https://evil.example/fcm.googleapis.com", "https://fcm.googleapis.com.evil.example/x", "https://fcm.googleapis.com:8443/x", "file:///etc/passwd"]) bads.push((await mX("POST", "/api/push", sub(u))).status);
+check("PSH-02", "only real push services accepted as an address", bads.every((x) => x === 400), bads);
+r = await mX("POST", "/api/push", { endpoint: "https://fcm.googleapis.com/fcm/send/x", keys: { p256dh: "AAAA", auth: "AAAA" } });
+check("PSH-03", "bad keys -> 400", r.status === 400, r.body);
+r = await mX("POST", "/api/push/test");
+check("PSH-04", "test with no device -> message, not an error 500", r.status === 409, r.body);
+const fakeSub = sub(`https://fcm.googleapis.com/fcm/send/qa-${sfx}`);
+r = await mX("POST", "/api/push", fakeSub);
+check("PSH-05", "device saved", r.status === 201 && (await mX("POST", "/api/push", fakeSub)).status === 201, r.body);
+r = await mX("DELETE", "/api/push", { endpoint: fakeSub.endpoint });
+check("PSH-06", "device removed", r.status === 200, r.body);
+r = await anon("POST", "/api/push", fakeSub);
+check("PSH-07", "without login -> 401", r.status === 401, r.body);
+r = await anon("GET", "/sw.js", undefined, { raw: true });
+check("PSH-08", "service worker is served as JavaScript", r.status === 200 && /javascript/.test(r.headers.get("content-type")), r.status);
+
+await admin("DELETE", `/api/admin/merchants/${mXId}`);
+for (const id of [xA, xB, xC, xNew?.id]) await admin("DELETE", `/api/admin/products/${id}`);
+if (xNew) await admin("DELETE", `/api/admin/categories/${xNew.categoryId}`);
 
 /* ═════════════ 15. CLEAN UP & CASCADE DELETE ═════════════ */
 S("15. Delete with history");

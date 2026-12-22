@@ -75,10 +75,11 @@ const productFields = {
   // Optional most per order, in packs. Null = no limit.
   maxPacks: z.number().int().min(1, "لازم 1 على الأقل.").max(100000, "أقصى رقم 100000.").optional().nullable(),
   visible: z.boolean(),
+  outOfStock: z.boolean(),
 };
 // Defaults only when creating. An update must never fill in a field it wasn't sent
 // (zod applies .default() even inside .partial(), which used to reset min order and visibility).
-export const productCreate = z.object({ ...productFields, minPacks: productFields.minPacks.default(1), visible: productFields.visible.default(true) });
+export const productCreate = z.object({ ...productFields, minPacks: productFields.minPacks.default(1), visible: productFields.visible.default(true), outOfStock: productFields.outOfStock.default(false) });
 export const productUpdate = z.object(productFields).partial();
 
 type ProductRow = typeof products.$inferSelect & { categoryName: string | null; orderCount?: number };
@@ -99,12 +100,13 @@ function shapeProduct(p: ProductRow) {
     minPacks: p.minPacks,
     maxPacks: p.maxPacks,
     visible: p.visible,
+    outOfStock: p.outOfStock,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };
 }
 
-function toRow(input: Partial<z.infer<typeof productCreate>>) {
+export function toRow(input: Partial<z.infer<typeof productCreate>>) {
   const row: Partial<typeof products.$inferInsert> = {};
   for (const [k, val] of Object.entries(input)) {
     if (val === undefined) continue;
@@ -146,7 +148,7 @@ export async function getProduct(id: string) {
   return shapeProduct({ ...r.p, categoryName: r.categoryName });
 }
 
-function assertMinMax(minPacks: number, maxPacks: number | null | undefined) {
+export function assertMinMax(minPacks: number, maxPacks: number | null | undefined) {
   if (maxPacks != null && maxPacks < minPacks)
     throw errors.badRequest("أقصى كمية لازم تكون أكبر من أو تساوي أقل طلب.", { maxPacks: `لازم ${minPacks} أو أكتر.` });
 }

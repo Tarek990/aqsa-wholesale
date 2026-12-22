@@ -16,6 +16,7 @@ export type CatalogProduct = {
   maxPacks: number | null;
   discountPct: number;
   specialDiscount: boolean;
+  outOfStock: boolean;
   units: Record<UnitKey, UnitInfo>;
 };
 export type Catalog = { discountPct: number; categories: { id: string; name: string }[]; products: CatalogProduct[] };
@@ -25,6 +26,8 @@ const TINTS = [
   ["#e3f4f1", "#0f6b63"],
   ["#fff4d6", "#7a5600"],
 ];
+
+export const OutOfStock = () => <span className="self-start rounded-lg bg-[#3a3344] px-2 py-0.5 text-xs font-extrabold text-white">خلص من المخزن</span>;
 
 export function ProductArt({ p, big }: { p: Pick<CatalogProduct, "id" | "imageUrl" | "name">; big?: boolean }) {
   const [bg, ink] = TINTS[p.id.charCodeAt(0) % TINTS.length];
