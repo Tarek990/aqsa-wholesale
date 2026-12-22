@@ -26,7 +26,7 @@ export async function listCategories() {
       productCount: sql<number>`(select count(*) from ${products} where ${products.categoryId} = ${categories.id})::int`,
     })
     .from(categories)
-    .orderBy(asc(categories.sortOrder), asc(categories.name));
+    .orderBy(desc(categories.createdAt));
 }
 
 export async function createCategory(actorId: string, input: z.infer<typeof categoryInput>) {

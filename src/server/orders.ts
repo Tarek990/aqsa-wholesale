@@ -73,13 +73,13 @@ export async function merchantBalance(db: Exec, merchantId: string) {
 export async function merchantCatalog(merchantId: string) {
   const db = await getDb();
   const info = await merchantInfo(db, merchantId);
-  const cats = await db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(asc(categories.sortOrder), asc(categories.name));
+  const cats = await db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(desc(categories.createdAt));
   const rows = await db
     .select({ p: products, categoryName: categories.name })
     .from(products)
     .innerJoin(categories, eq(categories.id, products.categoryId))
     .where(eq(products.visible, true))
-    .orderBy(asc(categories.sortOrder), asc(products.name));
+    .orderBy(desc(products.createdAt));
   const usedCats = new Set(rows.map((r) => r.p.categoryId));
   return {
     discountPct: toPct(info.discountBp),
@@ -429,7 +429,7 @@ export async function storeOrders(status: "new" | "preparing" | "prepared") {
     .innerJoin(users, eq(users.id, orders.merchantId))
     .leftJoin(merchantProfiles, eq(merchantProfiles.userId, orders.merchantId))
     .where(eq(orders.status, status))
-    .orderBy(status === "prepared" ? desc(orders.preparedAt) : asc(orders.number))
+    .orderBy(desc(status === "prepared" ? orders.preparedAt : status === "preparing" ? orders.preparingStartedAt : orders.number))
     .limit(status === "prepared" ? 100 : 500);
   const counts = await db
     .select({ status: orders.status, n: sql<number>`count(*)::int` })

@@ -100,7 +100,7 @@ export function MerchantShell({ children }: { children: ReactNode }) {
     (l: CartLine) =>
       setCart((c) => {
         const i = c.lines.findIndex((x) => x.productId === l.productId && x.unit === l.unit);
-        const lines = i >= 0 ? c.lines.map((x, j) => (j === i ? { ...x, qty: x.qty + l.qty } : x)) : [...c.lines, l];
+        const lines = i >= 0 ? c.lines.map((x, j) => (j === i ? { ...x, qty: x.qty + l.qty } : x)) : [l, ...c.lines]; // newest on top
         return { ...c, lines };
       }),
     [setCart],

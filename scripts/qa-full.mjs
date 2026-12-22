@@ -283,6 +283,18 @@ S("5. Storekeeper: preparing");
 
 r = await sk1("GET", "/api/store/orders?status=new");
 check("STR-01", "order appears in storekeeper 'new' list", r.data?.orders?.some((o) => o.id === o1), r.data?.counts);
+// Newest first in every list.
+const desc = (a) => a.every((x, i) => !i || a[i - 1] >= x);
+const extra = [];
+for (let i = 0; i < 2; i++) extra.push((await mA("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 2 }]))).data?.id);
+let nums = (await sk1("GET", "/api/store/orders?status=new")).data.orders.map((o) => o.number);
+check("SRT-01", "storekeeper: newest order on top", nums.length > 1 && desc(nums), nums);
+for (const id of extra) await mA("POST", `/api/merchant/orders/${id}/cancel`, {});
+nums = (await admin("GET", "/api/admin/orders")).data.map((o) => o.number);
+check("SRT-02", "admin: newest order on top", nums.length > 1 && desc(nums), nums);
+const adminIds = (await admin("GET", "/api/admin/products")).data.filter((p) => p.visible).map((p) => p.id);
+const shopIds = (await mA("GET", "/api/merchant/catalog")).data.products.map((p) => p.id);
+check("SRT-03", "merchant: newest product on top, same order as the dashboard", shopIds.length > 1 && adminIds.join() === shopIds.join(), { adminIds, shopIds });
 r = await sk1("GET", `/api/store/orders/${o1}`);
 const keys = deepKeys(r.data);
 check("STR-02", "storekeeper sees NO prices or totals", !["unitPrice", "price", "net", "total", "estimatedTotal", "finalTotal", "discountBp"].some((k) => keys.has(k)), [...keys]);
