@@ -16,11 +16,11 @@ The script creates its own accounts, products and orders (random suffix) and del
 
 | Suite | Local | Live |
 |---|---|---|
-| `qa-full.mjs` (184 cases) | 183 / 184 | 183 / 184 |
+| `qa-full.mjs` (184 cases) | 184 / 184 | 184 / 184 |
 | `smoke-admin.mjs` | 42 / 42 | – |
 | `smoke-cycle.mjs` | 52 / 52 | – |
 
-The remaining failure is a business decision, not a code error (see "Open decision").
+All cases pass.
 
 ## Areas covered
 
@@ -47,9 +47,9 @@ What the merchant owes + his orders not prepared yet + the new order must not pa
 The same check runs when he edits an open order; making an order smaller is always allowed.
 Two orders sent at the same moment can't share the same remaining credit. Cases LIM-01 to LIM-13.
 
-## Open decision (the 1 failing case)
+## Storekeepers sharing an order (decided 2026-12-22)
 
-**STR-06.** A storekeeper can finish an order another storekeeper started, and the order is then recorded as theirs.
+A storekeeper may finish an order a colleague started. It is recorded under whoever finished it (case STR-06).
 
 ## Suggestions from the first round: done 2026-12-22
 

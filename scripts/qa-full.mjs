@@ -312,7 +312,9 @@ const oC = r.data?.id;
 await winner("POST", `/api/store/orders/${oC}/start`, {});
 const linesC = (await winner("GET", `/api/store/orders/${oC}`)).data?.lines ?? [];
 r = await loser("POST", `/api/store/orders/${oC}/finish`, { lines: linesC.map((l) => ({ lineId: l.id, qtyPrepared: l.qtyOrdered })) });
-check("STR-06", "a different storekeeper can't finish someone else's order", r.status === 409 || r.status === 403, r.status);
+const doneC = (await winner("GET", `/api/store/orders/${oC}`)).data;
+const loserId = (await loser("GET", "/api/auth/me")).data?.id;
+check("STR-06", "a storekeeper can finish a colleague's order, recorded under who finished it", r.status === 200 && !!loserId && doneC?.preparedBy === loserId, { status: r.status, preparedBy: doneC?.preparedBy });
 
 r = await winner("POST", `/api/store/orders/${o1}/finish`, { lines: [{ lineId: lines1[0].id, qtyPrepared: 1 }] });
 check("STR-07", "finish with a line missing -> 400", r.status === 400, r.body);
@@ -586,8 +588,9 @@ r = await admin("GET", `/api/admin/orders/${oE}`);
 const eLine = r.data?.lines?.[0]?.id;
 r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(3, 0));
 check("COR-01", "can't correct an order that isn't prepared -> 409", r.status === 409, r.body);
-await winner("POST", `/api/store/orders/${oE}/start`, {});
-await winner("POST", `/api/store/orders/${oE}/finish`, { lines: [{ lineId: eLine, qtyPrepared: 4 }] });
+// sk1, not "winner": sk2 was suspended above, so his login may be the one that ended.
+await sk1("POST", `/api/store/orders/${oE}/start`, {});
+await sk1("POST", `/api/store/orders/${oE}/finish`, { lines: [{ lineId: eLine, qtyPrepared: 4 }] });
 r = await mE("GET", "/api/notifications");
 check("NOT-04", "partial order: message names what is missing", r.data?.items?.some((n) => /جزء منه/.test(n.title) && /اتجهز 4 من 5 باكو/.test(n.body)), r.data?.items?.[0]);
 const unit = (await mE("GET", `/api/merchant/orders/${oE}`)).data?.finalTotal / 4;
@@ -607,7 +610,7 @@ r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(2, 0, ""));
 check("COR-08", "reason is required -> 400", r.status === 400, r.body);
 r = await mE("POST", `/api/admin/orders/${oE}/correct`, fix(0, 0));
 check("COR-09", "merchant can't correct his own order -> 403", r.status === 403, r.status);
-r = await winner("GET", `/api/store/orders/${oE}`);
+r = await sk1("GET", `/api/store/orders/${oE}`);
 check("COR-10", "storekeeper still sees no prices or discount", r.data && !/extraDiscount|finalTotal|correction/.test(JSON.stringify(r.data)), r.data);
 await admin("DELETE", `/api/admin/merchants/${mEId}`);
 
