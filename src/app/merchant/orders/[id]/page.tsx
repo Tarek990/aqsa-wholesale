@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
-import { Box, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
+import { AdminMessage, Box, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { Confirm } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp, num } from "@/lib/api-client";
@@ -97,7 +97,13 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
           </div>
         )}
         {o.status === "preparing" && <Note tone="teal">المخزن بيجهز الأوردر دلوقتي، فمبقاش ينفع يتعدّل أو يتلغي.</Note>}
-        {o.status === "cancelled" && <Note tone="bad">الأوردر اتلغى{o.cancelReason ? `: ${o.cancelReason}` : "."}</Note>}
+        {o.correctedAt && <AdminMessage title="الإدارة عدّلت الأوردر ده، والحساب اتعدّل معاه." date={dateAr(o.correctedAt)} reason={o.correctionReason} />}
+        {o.status === "cancelled" &&
+          (o.cancelReason === "التاجر لغاه" ? (
+            <Note tone="bad">انت لغيت الأوردر ده.</Note>
+          ) : (
+            <AdminMessage title="الإدارة لغت الأوردر ده." reason={o.cancelReason === "الإدارة لغته" ? null : o.cancelReason} />
+          ))}
         {o.notes && <Note tone="brand">ملاحظتك: {o.notes}</Note>}
 
         {o.lines.map((l) => {
@@ -145,7 +151,6 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
                 )}
               </Box>
             )}
-            {o.correctedAt && <Note tone="brand">الإدارة عدّلت الأوردر ده يوم {dateAr(o.correctedAt)}. السبب: {o.correctionReason}</Note>}
             <Box className="flex flex-col gap-2 p-4 text-[15px]">
               {o.extraDiscount > 0 && (
                 <div className="flex justify-between text-red-600">

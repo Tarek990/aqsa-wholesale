@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { BellLink, Box, MobileHeader } from "@/components/mobile";
+import { LogoutButton } from "@/components/logout-button";
 import { DetailSkeleton, LoadError } from "@/components/states";
-import { api, egp } from "@/lib/api-client";
+import { egp } from "@/lib/api-client";
 import { useMerchant, useSub } from "../shell";
 
 function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr?: boolean }) {
@@ -22,11 +23,6 @@ function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr
 export default function ProfilePage() {
   const { home, homeError, reloadHome } = useMerchant();
   const sub = useSub();
-
-  async function logout() {
-    await api("POST", "/api/auth/logout").catch(() => {});
-    window.location.href = "/login";
-  }
 
   return (
     <>
@@ -73,9 +69,7 @@ export default function ProfilePage() {
               </Link>
             </Box>
 
-            <button onClick={logout} className="mt-3 h-[52px] rounded-2xl border border-[#d9b8b8] bg-white text-base font-bold text-bad">
-              تسجيل خروج
-            </button>
+            <LogoutButton className="mt-3 h-[52px] text-base" />
           </>
         )}
       </div>

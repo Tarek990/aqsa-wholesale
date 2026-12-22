@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, inArray, isNotNull, lt, or } from "drizzle-orm";
 import type { DB } from "@/db";
 import { auditLog, notifications, users } from "@/db/schema";
+import { deliverOutside } from "./outside";
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 export type Exec = DB | Tx;
@@ -24,7 +25,11 @@ const KEEP_UNREAD_DAYS = 90;
 // Adds a notification, and clears these users' old ones so the list doesn't grow forever.
 export async function notify(db: Exec, userIds: string[], title: string, body: string, link?: string) {
   if (!userIds.length) return;
-  await db.insert(notifications).values(userIds.map((userId) => ({ userId, title, body, link: link ?? null })));
+  const added = await db
+    .insert(notifications)
+    .values(userIds.map((userId) => ({ userId, title, body, link: link ?? null })))
+    .returning({ id: notifications.id });
+  deliverOutside(added.map((n) => n.id));
   const ago = (days: number) => new Date(Date.now() - days * DAY);
   await db
     .delete(notifications)

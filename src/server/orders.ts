@@ -259,6 +259,8 @@ async function assertWithinLimit(tx: Exec, merchantId: string, total: number, ed
   if (problem) throw errors.conflict(problem);
 }
 
+const noteText = (notes?: string | null) => (notes ? ` ملاحظته: ${notes}` : "");
+
 export async function placeOrder(merchantId: string, merchantName: string, input: OrderInput) {
   const db = await getDb();
   return db.transaction(async (tx) => {
@@ -269,8 +271,8 @@ export async function placeOrder(merchantId: string, merchantName: string, input
       .values({ merchantId, estimatedTotal: total, notes: input.notes ?? null })
       .returning({ id: orders.id, number: orders.number });
     await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: o.id })));
-    await notify(tx, await activeStorekeeperIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر فيه ${lines.length} صنف. محتاج يتجهز.`, `/store/orders/${o.id}`);
-    await notify(tx, await adminIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر بقيمة تقريبية ${toPounds(total).toLocaleString("en-US")} ج.م.`, `/admin/orders`);
+    await notify(tx, await activeStorekeeperIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر فيه ${lines.length} صنف. محتاج يتجهز.${noteText(input.notes)}`, `/store/orders/${o.id}`);
+    await notify(tx, await adminIds(tx), `أوردر جديد #${o.number}`, `${merchantName} بعت أوردر بقيمة تقريبية ${toPounds(total).toLocaleString("en-US")} ج.م.${noteText(input.notes)}`, `/admin/orders`);
     return { id: o.id, number: o.number };
   });
 }
@@ -295,7 +297,8 @@ export async function editOrder(merchantId: string, merchantName: string, id: st
     await tx.delete(orderLines).where(eq(orderLines.orderId, id));
     await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: id })));
     await tx.update(orders).set({ estimatedTotal: total, notes: input.notes ?? null }).where(eq(orders.id, id));
-    await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. بص على الأصناف الجديدة.`, `/store/orders/${id}`);
+    await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. بص على الأصناف الجديدة.${noteText(input.notes)}`, `/store/orders/${id}`);
+    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتعدّل`, `${merchantName} عدّل الأوردر. القيمة التقريبية بقت ${egp(total)}.${noteText(input.notes)}`, "/admin/orders");
     return { id, number: o.number };
   });
 }
@@ -309,6 +312,7 @@ export async function cancelOwnOrder(merchantId: string, merchantName: string, i
     if (o.status !== "new") throw tooLate();
     await tx.update(orders).set({ status: "cancelled", cancelledAt: new Date(), cancelledBy: merchantId, cancelReason: "التاجر لغاه" }).where(eq(orders.id, id));
     await notify(tx, await activeStorekeeperIds(tx), `أوردر #${o.number} اتلغى`, `${merchantName} لغى الأوردر. متجهزوش.`, `/store/orders/${id}`);
+    await notify(tx, await adminIds(tx), `أوردر #${o.number} اتلغى`, `${merchantName} لغى الأوردر قبل ما يتجهز.`, "/admin/orders");
     return { ok: true };
   });
 }

@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { LogoutButton } from "@/components/logout-button";
 import { api } from "@/lib/api-client";
 
 type Me = { id: string; role: string; name: string; phone: string };
 
+const AdminCtx = createContext<{ refresh: () => void }>({ refresh: () => {} });
+export const useAdmin = () => useContext(AdminCtx);
+
 const NAV = [
   { href: "/admin", label: "الرئيسية", icon: "⌂" },
+  { href: "/admin/notifications", label: "الإشعارات", icon: "◔" },
   { href: "/admin/orders", label: "الأوردرات", icon: "▤" },
   { href: "/admin/payments", label: "المدفوعات", icon: "◫" },
   { href: "/admin/merchants", label: "التجار", icon: "◉" },
@@ -40,19 +45,27 @@ export function AdminShell({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
-  async function logout() {
-    await api("POST", "/api/auth/logout").catch(() => {});
-    window.location.href = "/login";
-  }
+  // Unread notifications: checked on every page change and once a minute.
+  const [unread, setUnread] = useState(0);
+  const refresh = useCallback(() => {
+    api<{ unread: number }>("GET", "/api/notifications")
+      .then((n) => setUnread(n.unread))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 60000);
+    return () => clearInterval(t);
+  }, [refresh, path]);
+  const ctx = useMemo(() => ({ refresh }), [refresh]);
 
   if (denied)
     return (
       <div className="grid min-h-screen place-items-center p-6 text-center">
         <div className="flex flex-col items-center gap-3">
           <p className="font-bold">الحساب ده مش حساب أدمن.</p>
-          <button onClick={logout} className="font-bold text-brand underline">
-            سجّل خروج وادخل بحساب الأدمن
-          </button>
+          <p className="text-sm text-muted">سجّل خروج وادخل بحساب الأدمن.</p>
+          <LogoutButton className="h-11 px-5 text-sm" />
         </div>
       </div>
     );
@@ -96,6 +109,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
               >
                 <span className="w-4 text-center opacity-80">{n.icon}</span>
                 {n.label}
+                {n.href === "/admin/notifications" && unread > 0 && (
+                  <span dir="ltr" className="ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-[#d9a520] px-1.5 text-[11px] font-extrabold text-[#2b1e00]">{unread > 99 ? "99+" : unread}</span>
+                )}
               </Link>
             );
           })}
@@ -105,12 +121,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div className="mt-0.5 text-white/60" dir="ltr">
             {me?.phone}
           </div>
-          <button onClick={logout} className="mt-2 font-bold text-white/80 underline">
-            تسجيل خروج
-          </button>
+          <LogoutButton className="mt-3 h-10 text-sm" />
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <AdminCtx.Provider value={ctx}>{children}</AdminCtx.Provider>
+      </main>
     </div>
   );
 }

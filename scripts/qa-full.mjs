@@ -290,6 +290,8 @@ for (let i = 0; i < 2; i++) extra.push((await mA("POST", "/api/merchant/orders",
 let nums = (await sk1("GET", "/api/store/orders?status=new")).data.orders.map((o) => o.number);
 check("SRT-01", "storekeeper: newest order on top", nums.length > 1 && desc(nums), nums);
 for (const id of extra) await mA("POST", `/api/merchant/orders/${id}/cancel`, {});
+const adminNews = (await admin("GET", "/api/notifications")).data.items;
+check("NOT-05", "admin is told when a merchant cancels", adminNews.some((n) => n.title.includes("اتلغى")), adminNews.slice(0, 3));
 nums = (await admin("GET", "/api/admin/orders")).data.map((o) => o.number);
 check("SRT-02", "admin: newest order on top", nums.length > 1 && desc(nums), nums);
 const adminIds = (await admin("GET", "/api/admin/products")).data.filter((p) => p.visible).map((p) => p.id);

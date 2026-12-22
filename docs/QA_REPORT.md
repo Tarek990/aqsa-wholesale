@@ -16,7 +16,7 @@ The script creates its own accounts, products and orders (random suffix) and del
 
 | Suite | Local | Live |
 |---|---|---|
-| `qa-full.mjs` (187 cases) | 187 / 187 | 187 / 187 |
+| `qa-full.mjs` (188 cases) | 188 / 188 | 188 / 188 |
 | `smoke-admin.mjs` | 42 / 42 | – |
 | `smoke-cycle.mjs` | 52 / 52 | – |
 

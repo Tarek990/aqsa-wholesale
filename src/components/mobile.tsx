@@ -131,6 +131,30 @@ export function Note({ tone = "warn", children }: { tone?: "warn" | "brand" | "t
   return <div className={`rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed ${c}`}>{children}</div>;
 }
 
+// A message from the company about this order. Kept apart from everything else so it can't be missed.
+export function AdminMessage({ title, date, reason }: { title: string; date?: string; reason: string | null }) {
+  return (
+    <section aria-label="رسالة من الإدارة" className="overflow-hidden rounded-2xl border-2 border-[#d9a520] bg-white">
+      <div className="flex items-center gap-2 bg-[#ffedb8] px-3.5 py-2.5 text-[#4d3700]">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+          <path d="M4 10v4h3l7 4V6l-7 4zM18 9.5a4 4 0 0 1 0 5" />
+        </svg>
+        <strong className="text-[15px]">رسالة من الإدارة</strong>
+        {date && <span className="ms-auto text-[13px]">{date}</span>}
+      </div>
+      <div className="flex flex-col gap-1.5 px-3.5 py-3">
+        <span className="text-sm text-muted">{title}</span>
+        {reason && (
+          <>
+            <span className="mt-1 text-[13px] font-bold text-muted">السبب</span>
+            <p className="text-lg leading-relaxed font-extrabold break-words text-ink">{reason}</p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Stepper({
   value,
   onChange,

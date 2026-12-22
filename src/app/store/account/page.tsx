@@ -1,19 +1,14 @@
 "use client";
 
 import { Box, MobileHeader } from "@/components/mobile";
+import { LogoutButton } from "@/components/logout-button";
 import { DetailSkeleton, LoadError } from "@/components/states";
-import { api } from "@/lib/api-client";
 import { useStore, useStoreSub } from "../shell";
 
 // My profile for the storekeeper: name, phone and logout.
 export default function StoreProfilePage() {
   const { me, meError, refresh } = useStore();
   const sub = useStoreSub();
-
-  async function logout() {
-    await api("POST", "/api/auth/logout").catch(() => {});
-    window.location.href = "/login";
-  }
 
   return (
     <>
@@ -39,9 +34,7 @@ export default function StoreProfilePage() {
               </div>
             </Box>
             <p className="px-1 text-xs text-muted">لو عايز تغيّر بياناتك أو الباسورد، كلّم الإدارة.</p>
-            <button onClick={logout} className="mt-3 h-[52px] rounded-2xl border border-[#d9b8b8] bg-white text-base font-bold text-bad">
-              تسجيل خروج
-            </button>
+            <LogoutButton className="mt-3 h-[52px] text-base" />
           </>
         )}
       </div>
