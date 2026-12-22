@@ -5,17 +5,18 @@ import { useEffect } from "react";
 import { api, timeAgoAr } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { Center } from "./mobile";
+import { ListSkeleton, LoadError } from "./states";
 
 type N = { id: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string };
 
 // Shows my notifications and marks them read once seen.
 export function NotificationsList({ onRead, dot = "#5e2b8c" }: { onRead?: () => void; dot?: string }) {
-  const { data, error } = useData<{ unread: number; items: N[] }>("/api/notifications");
+  const { data, error, loading, reload } = useData<{ unread: number; items: N[] }>("/api/notifications");
   useEffect(() => {
-    if (data && data.unread > 0) api("POST", "/api/notifications").then(() => onRead?.(), () => {});
+    if (data && data.unread > 0) api("POST", "/api/notifications", undefined, { silent: true }).then(() => onRead?.(), () => {});
   }, [data, onRead]);
-  if (error) return <Center>{error}</Center>;
-  if (!data) return <Center>جاري التحميل…</Center>;
+  if (error) return <LoadError message={error} onRetry={reload} busy={loading} />;
+  if (!data) return <ListSkeleton />;
   if (!data.items.length) return <Center>مفيش إشعارات لسه.</Center>;
   return (
     <div className="flex flex-col gap-2.5">

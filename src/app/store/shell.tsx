@@ -6,7 +6,7 @@ import { BottomNav } from "@/components/mobile";
 import { api } from "@/lib/api-client";
 
 type Me = { id: string; role: string; name: string; phone: string };
-type Ctx = { me: Me | null; unread: number; refresh: () => void };
+type Ctx = { me: Me | null; meError: string | null; unread: number; refresh: () => void };
 const StoreCtx = createContext<Ctx | null>(null);
 export const useStore = () => {
   const c = useContext(StoreCtx);
@@ -17,6 +17,7 @@ export const useStore = () => {
 export function StoreShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
+  const [meError, setMeError] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const [wrongRole, setWrongRole] = useState(false);
   const [tick, setTick] = useState(0);
@@ -24,8 +25,13 @@ export function StoreShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     api<Me>("GET", "/api/auth/me")
-      .then((u) => alive && (u.role === "storekeeper" ? setMe(u) : setWrongRole(true)))
-      .catch(() => {});
+      .then((u) => {
+        if (!alive) return;
+        setMeError(null);
+        if (u.role === "storekeeper") setMe(u);
+        else setWrongRole(true);
+      })
+      .catch((e: Error) => alive && setMeError(e.message));
     api<{ unread: number }>("GET", "/api/notifications")
       .then((n) => alive && setUnread(n.unread))
       .catch(() => {});
@@ -35,7 +41,7 @@ export function StoreShell({ children }: { children: ReactNode }) {
   }, [path, tick]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
-  const value = useMemo(() => ({ me, unread, refresh }), [me, unread, refresh]);
+  const value = useMemo(() => ({ me, meError, unread, refresh }), [me, meError, unread, refresh]);
 
   if (wrongRole)
     return (

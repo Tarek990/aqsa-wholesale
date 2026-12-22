@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput, Select } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
+import { LoadError } from "@/components/states";
+import { toast } from "@/lib/toast";
 import { PasswordDialog } from "@/components/password-dialog";
 
 type Merchant = {
@@ -36,15 +38,25 @@ export default function MerchantsPage() {
 
   const [editing, setEditing] = useState<MerchantDetail | "new" | null>(null);
   const [action, setAction] = useState<{ kind: "suspend" | "delete" | "password"; m: MerchantDetail } | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   async function open(m: Merchant, then: (d: MerchantDetail) => void) {
-    then(await api<MerchantDetail>("GET", `/api/admin/merchants/${m.id}`));
+    setBusyId(m.id);
+    try {
+      then(await api<MerchantDetail>("GET", `/api/admin/merchants/${m.id}`));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    setBusyId(null);
   }
   async function activate(m: Merchant) {
-    await api("POST", `/api/admin/merchants/${m.id}/activate`);
-    setFlash(`اتفعّل حساب ${m.name}.`);
-    reload();
+    setBusyId(m.id);
+    try {
+      await api("POST", `/api/admin/merchants/${m.id}/activate`);
+      toast.ok(`اتفعّل حساب ${m.name}.`);
+      reload();
+    } catch {} // api() already showed the error
+    setBusyId(null);
   }
 
   return (
@@ -62,16 +74,11 @@ export default function MerchantsPage() {
           <option value="suspended">موقوف</option>
         </Select>
       </div>
-      {flash && (
-        <div className="mb-4">
-          <Alert tone="ok">{flash}</Alert>
-        </div>
-      )}
       <Card className="overflow-x-auto">
         {loading && !data ? (
           <Loading />
-        ) : error ? (
-          <Empty>{error}</Empty>
+        ) : error && !data ? (
+          <LoadError message={error} onRetry={reload} busy={loading} />
         ) : !data?.length ? (
           <Empty>{q || status ? "مفيش نتايج." : "لسه مفيش تجار. دوس «إضافة تاجر» عشان تضيف أول واحد."}</Empty>
         ) : (
@@ -98,30 +105,30 @@ export default function MerchantsPage() {
                     {m.phone}
                   </td>
                   <td>
-                    <Chip tone="brand">{m.discountPct}%</Chip>
-                    {m.specialDiscountCount > 0 && <div className="mt-1 text-xs text-warn">+ {m.specialDiscountCount} خصم خاص</div>}
+                    <Chip tone={m.discountPct > 0 ? "discount" : "muted"}>{m.discountPct}%</Chip>
+                    {m.specialDiscountCount > 0 && <div className="mt-1 text-xs text-red-600">+ {m.specialDiscountCount} خصم خاص</div>}
                   </td>
                   <td className="num">{m.creditLimit == null ? <span className="text-muted">من غير حد</span> : egp(m.creditLimit)}</td>
                   <td className={`num font-bold ${m.balance > 0 ? "text-bad" : "text-ok"}`}>{egp(m.balance)}</td>
                   <td>{m.active ? <Chip tone="ok">مفعّل</Chip> : <Chip tone="muted">موقوف</Chip>}</td>
                   <td>
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      <Button size="sm" onClick={() => open(m, setEditing)}>
-                        تعديل
+                      <Button size="sm" disabled={busyId === m.id} onClick={() => open(m, setEditing)}>
+                        {busyId === m.id ? "لحظة…" : "تعديل"}
                       </Button>
-                      <Button size="sm" kind="ghost" onClick={() => open(m, (d) => setAction({ kind: "password", m: d }))}>
+                      <Button size="sm" kind="ghost" disabled={busyId === m.id} onClick={() => open(m, (d) => setAction({ kind: "password", m: d }))}>
                         باسورد
                       </Button>
                       {m.active ? (
-                        <Button size="sm" kind="ghost" onClick={() => open(m, (d) => setAction({ kind: "suspend", m: d }))}>
+                        <Button size="sm" kind="ghost" disabled={busyId === m.id} onClick={() => open(m, (d) => setAction({ kind: "suspend", m: d }))}>
                           إيقاف
                         </Button>
                       ) : (
-                        <Button size="sm" kind="soft" onClick={() => activate(m)}>
+                        <Button size="sm" kind="soft" disabled={busyId === m.id} onClick={() => activate(m)}>
                           تفعيل
                         </Button>
                       )}
-                      <Button size="sm" kind="ghost" className="!text-bad" onClick={() => open(m, (d) => setAction({ kind: "delete", m: d }))}>
+                      <Button size="sm" kind="ghost" className="!text-bad" disabled={busyId === m.id} onClick={() => open(m, (d) => setAction({ kind: "delete", m: d }))}>
                         حذف
                       </Button>
                     </div>
@@ -139,7 +146,7 @@ export default function MerchantsPage() {
           onClose={() => setEditing(null)}
           onSaved={(msg) => {
             setEditing(null);
-            setFlash(msg);
+            toast.ok(msg);
             reload();
           }}
         />
@@ -150,7 +157,7 @@ export default function MerchantsPage() {
           onClose={() => setAction(null)}
           onDone={(msg) => {
             setAction(null);
-            setFlash(msg);
+            toast.ok(msg);
             reload();
           }}
         />
@@ -161,7 +168,7 @@ export default function MerchantsPage() {
           onClose={() => setAction(null)}
           onDone={(msg) => {
             setAction(null);
-            setFlash(msg);
+            toast.ok(msg);
             reload();
           }}
         />
@@ -173,7 +180,7 @@ export default function MerchantsPage() {
           onClose={() => setAction(null)}
           onDone={(msg) => {
             setAction(null);
-            setFlash(msg);
+            toast.ok(msg);
           }}
         />
       )}

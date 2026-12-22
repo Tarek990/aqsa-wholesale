@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BellLink, Box, Center, MobileHeader } from "@/components/mobile";
+import { BellLink, Box, MobileHeader } from "@/components/mobile";
+import { DetailSkeleton, LoadError } from "@/components/states";
 import { api, egp } from "@/lib/api-client";
 import { useMerchant, useSub } from "../shell";
 
@@ -19,7 +20,7 @@ function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr
 // My profile: who I am, my terms with the company, help, and logout.
 // Money (balance, payments, statement) lives in My wallet.
 export default function ProfilePage() {
-  const { home } = useMerchant();
+  const { home, homeError, reloadHome } = useMerchant();
   const sub = useSub();
 
   async function logout() {
@@ -31,7 +32,7 @@ export default function ProfilePage() {
     <>
       <MobileHeader title="حسابي" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
       <div className="flex flex-col gap-3 p-4">
-        {!home && <Center>جاري التحميل…</Center>}
+        {!home && (homeError ? <LoadError message={homeError} onRetry={reloadHome} /> : <DetailSkeleton />)}
         {home && (
           <>
             <div className="flex items-center gap-3 rounded-3xl bg-brand p-4.5 text-white">
@@ -51,7 +52,7 @@ export default function ProfilePage() {
 
             <span className="mt-1 text-[13px] font-bold text-muted">تعاملي مع الشركة</span>
             <Box className="px-4">
-              <Row label="الخصم بتاعي" value={`${home.discountPct}%`} />
+              <Row label="الخصم بتاعي" value={<span className={home.discountPct > 0 ? "text-red-600" : ""}>{home.discountPct}%</span>} />
               <Row label="أقصى مبلغ يبقى عليا" value={home.creditLimit == null ? "مفيش حد" : egp(home.creditLimit)} />
             </Box>
             <p className="px-1 text-xs text-muted">لو عايز تغيّر أي بيانات أو الباسورد، كلّم الشركة.</p>

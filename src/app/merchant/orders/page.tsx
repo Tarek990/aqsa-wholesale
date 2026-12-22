@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BellLink, Center, MobileHeader } from "@/components/mobile";
+import { ListSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp, num } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { useMerchant, useSub } from "../shell";
@@ -12,13 +13,13 @@ type Row = { id: string; number: number; status: string; displayStatus: string; 
 export default function OrdersPage() {
   const { home } = useMerchant();
   const sub = useSub();
-  const { data, error } = useData<Row[]>("/api/merchant/orders");
+  const { data, error, loading, reload } = useData<Row[]>("/api/merchant/orders");
   return (
     <>
       <MobileHeader title="أوردراتي" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
       <div className="flex flex-col gap-3 p-4">
-        {error && <Center>{error}</Center>}
-        {!data && !error && <Center>جاري التحميل…</Center>}
+        {error && <LoadError message={error} onRetry={reload} busy={loading} />}
+        {!data && !error && <ListSkeleton />}
         {data && !data.length && (
           <Center>
             لسه ما عملتش أوردرات.{" "}

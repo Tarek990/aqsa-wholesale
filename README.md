@@ -65,6 +65,7 @@ All need the admin session cookie (`POST /api/auth/login`). Errors look like `{ 
 | GET | /api/admin/orders | `?status=new\|preparing\|prepared\|cancelled&q=` |
 | GET | /api/admin/orders/:id | lines with prices, paid, remaining |
 | POST | /api/admin/orders/:id/cancel | `{ reason? }`, only before it is prepared |
+| POST | /api/admin/orders/:id/correct | `{ lines: [{ lineId, qtyPrepared }], extraDiscount, reason }`, only after it is prepared |
 | GET, POST | /api/admin/payments | list `?status=pending\|approved\|rejected`; POST records cash `{ merchantId, amount, method, reference? }` |
 | POST | /api/admin/payments/:id/approve, /reject | reject takes `{ reason? }` |
 

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { use, useState } from "react";
 import { Box, Center, MBtn, MobileHeader, Note, PhotoPicker, Stepper, UNIT_AR, qtyAr, type UnitKey } from "@/components/mobile";
+import { DetailSkeleton, LoadError } from "@/components/states";
 import { Confirm } from "@/components/ui";
 import { api, ApiClientError, dateAr, num } from "@/lib/api-client";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 import { useStore } from "../../shell";
 
@@ -34,7 +36,7 @@ const STATUS: Record<string, [string, string]> = {
 export default function StoreOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { me } = useStore();
-  const { data: o, error, reload } = useData<Order>(`/api/store/orders/${id}`);
+  const { data: o, error, loading, reload } = useData<Order>(`/api/store/orders/${id}`);
   const [prep, setPrep] = useState<Record<string, number>>({});
   const [img, setImg] = useState<{ id: string; preview: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,8 +44,8 @@ export default function StoreOrderPage({ params }: { params: Promise<{ id: strin
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState(false);
 
-  if (error) return <><MobileHeader title="الأوردر" back="/store" t="teal" /><Center>{error}</Center></>;
-  if (!o) return <><MobileHeader title="الأوردر" back="/store" t="teal" /><Center>جاري التحميل…</Center></>;
+  if (error && !o) return <><MobileHeader title="الأوردر" back="/store" t="teal" /><div className="p-4"><LoadError message={error} onRetry={reload} busy={loading} /></div></>;
+  if (!o) return <><MobileHeader title="الأوردر" back="/store" t="teal" /><div className="p-4"><DetailSkeleton /></div></>;
 
   const [label, cls] = STATUS[o.status];
   const q = (l: Line) => prep[l.id] ?? l.qtyOrdered;
@@ -53,6 +55,7 @@ export default function StoreOrderPage({ params }: { params: Promise<{ id: strin
     setErr(null);
     try {
       await api("POST", `/api/store/orders/${id}/start`);
+      toast.ok("بدأت التجهيز.");
       reload();
     } catch (e) {
       setErr((e as ApiClientError).message);
@@ -67,6 +70,7 @@ export default function StoreOrderPage({ params }: { params: Promise<{ id: strin
     setErr(null);
     try {
       await api("POST", `/api/store/orders/${id}/finish`, { lines: o.lines.map((l) => ({ lineId: l.id, qtyPrepared: q(l) })), invoiceImageId: img?.id });
+      toast.ok("التجهيز اتأكد والتاجر وصله إشعار.");
       setConfirm(false);
       setDone(true);
       reload();

@@ -1,12 +1,13 @@
 "use client";
 
-import { Box, Center, MobileHeader } from "@/components/mobile";
+import { Box, MobileHeader } from "@/components/mobile";
+import { DetailSkeleton, LoadError } from "@/components/states";
 import { api } from "@/lib/api-client";
 import { useStore, useStoreSub } from "../shell";
 
 // My profile for the storekeeper: name, phone and logout.
 export default function StoreProfilePage() {
-  const { me } = useStore();
+  const { me, meError, refresh } = useStore();
   const sub = useStoreSub();
 
   async function logout() {
@@ -18,7 +19,7 @@ export default function StoreProfilePage() {
     <>
       <MobileHeader title="حسابي" sub={sub} t="teal" />
       <div className="flex flex-col gap-3 p-4">
-        {!me && <Center>جاري التحميل…</Center>}
+        {!me && (meError ? <LoadError message={meError} onRetry={refresh} /> : <DetailSkeleton />)}
         {me && (
           <>
             <div className="flex items-center gap-3 rounded-3xl bg-teal p-4.5 text-white">

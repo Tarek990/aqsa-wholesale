@@ -59,9 +59,31 @@ button:disabled {
 .t tr:last-child td {
   border-bottom: 0;
 }
+/* On phones the tables scroll sideways instead of squeezing the text */
+@media (max-width: 1023px) {
+  .t {
+    min-width: 760px;
+  }
+}
 .num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Toasts slide in from the top */
+.toast-in {
+  animation: toast-in 0.22s ease-out;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in {
+    animation: none;
+  }
 }
 
 /* Mobile apps (merchant / storekeeper) */

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BellLink, Box, Center, MobileHeader, Note } from "@/components/mobile";
+import { DetailSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { useMerchant, useSub } from "../shell";
@@ -18,14 +19,14 @@ const PAY_NOTE: Record<string, [string, string]> = {
 export default function WalletPage() {
   const { home } = useMerchant();
   const sub = useSub();
-  const { data, error } = useData<Statement>("/api/merchant/statement");
+  const { data, error, loading, reload } = useData<Statement>("/api/merchant/statement");
 
   return (
     <>
       <MobileHeader title="محفظتي" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
       <div className="flex flex-col gap-3 p-4">
-        {error && <Center>{error}</Center>}
-        {!data && !error && <Center>جاري التحميل…</Center>}
+        {error && <LoadError message={error} onRetry={reload} busy={loading} />}
+        {!data && !error && <DetailSkeleton />}
         {data && (
           <>
             <div className="flex flex-col gap-1 rounded-3xl bg-brand p-4.5 text-white">

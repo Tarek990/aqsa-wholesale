@@ -1,9 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BellLink, Center, MBtn, MobileHeader, Note, Sheet, Stepper, UNIT_AR, type UnitKey } from "@/components/mobile";
+import { LoadError, ProductGridSkeleton } from "@/components/states";
 import { egp, num } from "@/lib/api-client";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 import { ProductArt, type Catalog, type CatalogProduct } from "./catalog-ui";
 import { useMerchant, useSub } from "./shell";
@@ -12,7 +13,7 @@ import { useQuote } from "./use-quote";
 export default function ProductsPage() {
   const { home, cart } = useMerchant();
   const sub = useSub();
-  const { data, error } = useData<Catalog>("/api/merchant/catalog");
+  const { data, error, loading, reload } = useData<Catalog>("/api/merchant/catalog");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>("all");
   const [open, setOpen] = useState<CatalogProduct | null>(null);
@@ -52,8 +53,8 @@ export default function ProductsPage() {
             ))}
           </div>
         )}
-        {error && <Center>{error}</Center>}
-        {!data && !error && <Center>جاري التحميل…</Center>}
+        {error && <LoadError message={error} onRetry={reload} busy={loading} />}
+        {!data && !error && <ProductGridSkeleton />}
         {data && !list.length && <Center>{data.products.length ? "مفيش منتجات بالاسم ده." : "مفيش منتجات متاحة دلوقتي."}</Center>}
         <div className="grid grid-cols-2 gap-3">
           {list.map((p) => (
@@ -66,10 +67,10 @@ export default function ProductsPage() {
               </span>
               <span className="flex flex-wrap items-baseline gap-1.5">
                 <span className="text-[15px] font-extrabold text-brand-2">{egp(p.units.pack.net)}</span>
-                {p.discountPct > 0 && <span className="text-xs text-[#8a8396] line-through">{egp(p.units.pack.price)}</span>}
+                {p.discountPct > 0 && <span className="text-xs text-red-600 line-through">{egp(p.units.pack.price)}</span>}
               </span>
               <span className="text-[11px] text-muted">سعر الباكو</span>
-              {p.specialDiscount && <span className="self-start rounded-lg bg-warn-bg px-2 py-0.5 text-xs font-extrabold text-warn">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>}
+              {p.specialDiscount && <span className="self-start rounded-lg bg-red-50 px-2 py-0.5 text-xs font-extrabold text-red-600">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>}
             </button>
           ))}
         </div>
@@ -81,12 +82,11 @@ export default function ProductsPage() {
 
 function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }) {
   const { addToCart, home, cart } = useMerchant();
-  const router = useRouter();
   const [unit, setUnit] = useState<UnitKey>("pack");
   const [qty, setQty] = useState(p.units.pack.min);
   const u = p.units[unit];
   // The total on the button is priced by the server.
-  const { quote, fresh } = useQuote([{ productId: p.id, unit, qty }]);
+  const { quote, fresh, error, retry } = useQuote([{ productId: p.id, unit, qty }]);
   const q = quote?.lines[0];
   const line = q?.available ? q : null;
   const dim = fresh ? "" : "opacity-50";
@@ -104,7 +104,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
           <span className="text-[13px] text-muted">
             الكرتونة = {p.packsPerCarton.toLocaleString("ar-EG-u-nu-latn")} باكو · الباكو = {p.piecesPerPack.toLocaleString("ar-EG-u-nu-latn")} قطعة
           </span>
-          {p.specialDiscount && <span className="self-start rounded-lg bg-warn-bg px-2 py-0.5 text-xs font-extrabold text-warn">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>}
+          {p.specialDiscount && <span className="self-start rounded-lg bg-red-50 px-2 py-0.5 text-xs font-extrabold text-red-600">خصم خاص ليك {p.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>}
         </div>
         <div className="flex flex-col gap-2">
           <span className="text-sm font-bold">اختار الوحدة</span>
@@ -124,7 +124,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
             >
               <span className="text-[15px] font-bold">{UNIT_AR[k]}</span>
               <span className="flex items-baseline gap-2">
-                {p.discountPct > 0 && <span className="text-xs text-[#8a8396] line-through">{egp(p.units[k].price)}</span>}
+                {p.discountPct > 0 && <span className="text-xs text-red-600 line-through">{egp(p.units[k].price)}</span>}
                 <span className="text-base font-extrabold text-brand-2">{egp(p.units[k].net)}</span>
               </span>
             </button>
@@ -155,8 +155,8 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
           </div>
           {line && line.origTotal > line.total && (
             <div className="flex justify-between">
-              <span className="text-muted">الخصم ({num(p.discountPct)}%)</span>
-              <span className="font-bold text-ok">− {egp(line.origTotal - line.total)}</span>
+              <span className="text-red-600">الخصم ({num(p.discountPct)}%)</span>
+              <span className="font-bold text-red-600">− {egp(line.origTotal - line.total)}</span>
             </div>
           )}
           <div className="flex items-baseline justify-between border-t border-soft-2 pt-2">
@@ -165,11 +165,21 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
           </div>
         </div>
 
+        {error && (
+          <Note tone="bad">
+            السعر ما اتحسبش: {error}{" "}
+            <button className="font-bold underline" onClick={retry}>
+              حاول تاني
+            </button>
+          </Note>
+        )}
+
         <MBtn
           disabled={(home ? !home.canOrder && !cart.editingOrderId : false) || noUnit}
           onClick={() => {
             addToCart({ productId: p.id, unit, qty });
-            router.push("/merchant/cart");
+            toast.ok(`${p.name} اتضاف للسلة.`);
+            onClose();
           }}
         >
           ضيف للسلة

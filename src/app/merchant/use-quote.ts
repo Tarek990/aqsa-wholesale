@@ -30,22 +30,32 @@ export type Quote = { lines: QuoteLine[]; origTotal: number; discount: number; t
 export function useQuote(items: QuoteItem[], editingOrderId: string | null = null) {
   const key = JSON.stringify({ items, editingOrderId });
   const [state, setState] = useState<{ key: string; quote: Quote } | null>(null);
+  const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const input = JSON.parse(key) as { items: QuoteItem[]; editingOrderId: string | null };
     if (!input.items.length) return;
     let alive = true;
     const t = setTimeout(() => {
-      api<Quote>("POST", "/api/merchant/quote", input)
-        .then((quote) => alive && setState({ key, quote }))
-        .catch(() => {});
+      api<Quote>("POST", "/api/merchant/quote", input, { silent: true })
+        .then((quote) => {
+          if (!alive) return;
+          setState({ key, quote });
+          setFailed(null);
+        })
+        .catch((e: Error) => alive && setFailed({ key, message: e.message }));
     }, 200);
     return () => {
       alive = false;
       clearTimeout(t);
     };
-  }, [key]);
+  }, [key, tick]);
 
-  if (!items.length) return { quote: null, fresh: true };
-  return { quote: state?.quote ?? null, fresh: state?.key === key };
+  const retry = () => {
+    setFailed(null);
+    setTick((t) => t + 1);
+  };
+  if (!items.length) return { quote: null, fresh: true, error: null, retry };
+  return { quote: state?.quote ?? null, fresh: state?.key === key, error: failed?.key === key ? failed.message : null, retry };
 }

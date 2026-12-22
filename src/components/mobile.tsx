@@ -23,7 +23,7 @@ export function MobileHeader({
   t = "brand",
 }: {
   title: string;
-  sub?: string;
+  sub?: ReactNode;
   back?: boolean | string;
   right?: ReactNode;
   t?: Theme;

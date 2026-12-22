@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput } from "@/components/ui";
+import { LoadError } from "@/components/states";
 import { PasswordDialog } from "@/components/password-dialog";
 import { api, ApiClientError } from "@/lib/api-client";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 
 type Staff = { id: string; name: string; phone: string; active: boolean; lastLoginAt: string | null };
@@ -14,14 +16,13 @@ export default function StaffPage() {
   const [act, setAct] = useState<{ kind: "suspend" | "delete" | "password"; s: Staff } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
 
   const done = (msg: string) => {
     setAct(null);
     setForm(null);
     setBusy(false);
     setErr(null);
-    setFlash(msg);
+    toast.ok(msg);
     reload();
   };
 
@@ -44,16 +45,11 @@ export default function StaffPage() {
         sub="الحسابات اللي بتجهز الأوردرات"
         action={<Button onClick={() => setForm("new")}>+ إضافة أمين مخزن</Button>}
       />
-      {flash && (
-        <div className="mb-4">
-          <Alert tone="ok">{flash}</Alert>
-        </div>
-      )}
       <Card className="overflow-x-auto">
         {loading && !data ? (
           <Loading />
-        ) : error ? (
-          <Empty>{error}</Empty>
+        ) : error && !data ? (
+          <LoadError message={error} onRetry={reload} busy={loading} />
         ) : !data?.length ? (
           <Empty>لسه مفيش أمناء مخزن.</Empty>
         ) : (
@@ -87,7 +83,7 @@ export default function StaffPage() {
                           إيقاف
                         </Button>
                       ) : (
-                        <Button size="sm" kind="soft" onClick={() => run(`/api/admin/staff/${s.id}/activate`, "POST", `اتفعّل ${s.name}.`)}>
+                        <Button size="sm" kind="soft" disabled={busy} onClick={() => run(`/api/admin/staff/${s.id}/activate`, "POST", `اتفعّل ${s.name}.`)}>
                           تفعيل
                         </Button>
                       )}

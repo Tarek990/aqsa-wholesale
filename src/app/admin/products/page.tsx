@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
 import { api, ApiClientError, egp, uploadImage } from "@/lib/api-client";
 import { compressImage } from "@/lib/image";
+import { LoadError } from "@/components/states";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 
 type Category = { id: string; name: string; sortOrder: number; productCount: number };
@@ -35,7 +37,7 @@ export default function ProductsPage() {
   const [del, setDel] = useState<Product | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const reloadAll = () => {
     products.reload();
@@ -43,9 +45,13 @@ export default function ProductsPage() {
   };
 
   async function toggle(p: Product) {
-    await api("PATCH", `/api/admin/products/${p.id}`, { visible: !p.visible });
-    setFlash(p.visible ? `${p.name} اتخفى من التجار.` : `${p.name} بقى ظاهر للتجار.`);
-    products.reload();
+    setBusyId(p.id);
+    try {
+      await api("PATCH", `/api/admin/products/${p.id}`, { visible: !p.visible });
+      toast.ok(p.visible ? `${p.name} اتخفى من التجار.` : `${p.name} بقى ظاهر للتجار.`);
+      products.reload();
+    } catch {} // api() already showed the error
+    setBusyId(null);
   }
 
   async function remove() {
@@ -54,7 +60,7 @@ export default function ProductsPage() {
     setErr(null);
     try {
       await api("DELETE", `/api/admin/products/${del.id}`);
-      setFlash(`اتحذف ${del.name}.`);
+      toast.ok(`اتحذف ${del.name}.`);
       setDel(null);
       reloadAll();
     } catch (e) {
@@ -102,16 +108,11 @@ export default function ProductsPage() {
           ))}
         </Select>
       </div>
-      {flash && (
-        <div className="mb-4">
-          <Alert tone="ok">{flash}</Alert>
-        </div>
-      )}
       <Card className="overflow-x-auto">
         {products.loading && !products.data ? (
           <Loading />
-        ) : products.error ? (
-          <Empty>{products.error}</Empty>
+        ) : products.error && !products.data ? (
+          <LoadError message={products.error} onRetry={products.reload} busy={products.loading} />
         ) : !products.data?.length ? (
           <Empty>{q || cat ? "مفيش نتايج." : "لسه مفيش منتجات."}</Empty>
         ) : (
@@ -160,7 +161,7 @@ export default function ProductsPage() {
                       <Button size="sm" onClick={() => setForm(p)}>
                         تعديل
                       </Button>
-                      <Button size="sm" kind="ghost" onClick={() => toggle(p)}>
+                      <Button size="sm" kind="ghost" disabled={busyId === p.id} onClick={() => toggle(p)}>
                         {p.visible ? "إخفاء" : "إظهار"}
                       </Button>
                       <Button size="sm" kind="ghost" className="!text-bad" onClick={() => setDel(p)}>
@@ -182,7 +183,7 @@ export default function ProductsPage() {
           onClose={() => setForm(null)}
           onSaved={(msg) => {
             setForm(null);
-            setFlash(msg);
+            toast.ok(msg);
             reloadAll();
           }}
         />
@@ -384,11 +385,12 @@ function CategoriesDialog({ categories, onClose, onChanged }: { categories: Cate
   const [editName, setEditName] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<unknown>, done: string) {
     setErr(null);
     try {
       await fn();
       onChanged();
+      toast.ok(done);
       return true;
     } catch (e) {
       setErr((e as Error).message);
@@ -403,7 +405,7 @@ function CategoriesDialog({ categories, onClose, onChanged }: { categories: Cate
           className="flex gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await run(() => api("POST", "/api/admin/categories", { name, sortOrder: categories.length }))) setName("");
+            if (await run(() => api("POST", "/api/admin/categories", { name, sortOrder: categories.length }), `اتضاف قسم ${name}.`)) setName("");
           }}
         >
           <Input placeholder="اسم قسم جديد" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -420,7 +422,7 @@ function CategoriesDialog({ categories, onClose, onChanged }: { categories: Cate
                   <Button
                     size="sm"
                     onClick={async () => {
-                      if (await run(() => api("PATCH", `/api/admin/categories/${c.id}`, { name: editName }))) setEditId(null);
+                      if (await run(() => api("PATCH", `/api/admin/categories/${c.id}`, { name: editName }), "اتحفظ اسم القسم.")) setEditId(null);
                     }}
                   >
                     حفظ
@@ -438,7 +440,7 @@ function CategoriesDialog({ categories, onClose, onChanged }: { categories: Cate
                   <Button size="sm" kind="ghost" onClick={() => (setEditId(c.id), setEditName(c.name))}>
                     تعديل
                   </Button>
-                  <Button size="sm" kind="ghost" className="!text-bad" onClick={() => run(() => api("DELETE", `/api/admin/categories/${c.id}`))}>
+                  <Button size="sm" kind="ghost" className="!text-bad" onClick={() => run(() => api("DELETE", `/api/admin/categories/${c.id}`), `اتحذف قسم ${c.name}.`)}>
                     حذف
                   </Button>
                 </>

@@ -13,8 +13,8 @@ import {
   users,
 } from "@/db/schema";
 import { errors } from "@/lib/http";
-import { applyDiscount, toPct, toPounds } from "@/lib/money";
-import { optionalText, uuid } from "@/lib/validation";
+import { applyDiscount, toPct, toPiasters, toPounds } from "@/lib/money";
+import { money, optionalText, uuid } from "@/lib/validation";
 import { activeStorekeeperIds, adminIds, audit, notify, type Exec } from "./common";
 import { claimUpload } from "./uploads";
 
@@ -338,7 +338,7 @@ async function paidPerOrder(db: Exec, merchantId: string) {
 function displayStatus(status: OrderStatus, lines: { qtyOrdered: number; qtyPrepared: number | null }[], due: number, paid: number) {
   if (status !== "prepared") return status;
   if (due > 0 && paid >= due) return "paid";
-  if (due === 0) return "empty"; // nothing was available
+  if (due === 0) return lines.some((l) => (l.qtyPrepared ?? 0) > 0) ? "paid" : "empty"; // empty = nothing was available
   if (paid > 0) return "part_paid";
   return lines.some((l) => (l.qtyPrepared ?? 0) < l.qtyOrdered) ? "prepared_partial" : "prepared";
 }
@@ -387,6 +387,9 @@ export async function merchantOrder(merchantId: string, id: string) {
     canEdit: o.status === "new",
     estimatedTotal: toPounds(o.estimatedTotal),
     finalTotal: o.finalTotal == null ? null : toPounds(due),
+    extraDiscount: toPounds(o.extraDiscount),
+    correctionReason: o.correctionReason,
+    correctedAt: o.correctedAt,
     paid: toPounds(paid),
     remaining: o.status === "prepared" ? toPounds(Math.max(0, due - paid)) : null,
     lines: ls.map((l) => ({
@@ -527,12 +530,18 @@ export async function finishPreparing(storekeeperId: string, id: string, input: 
       .update(orders)
       .set({ status: "prepared", finalTotal: total, preparedAt: new Date(), preparedBy: storekeeperId, invoiceImageUrl: invoiceUrl })
       .where(eq(orders.id, id));
-    const full = ls.filter((l) => given.get(l.id) === l.qtyOrdered).length;
-    const none = ls.filter((l) => given.get(l.id) === 0);
-    const parts = [`اتجهز ${full} من ${ls.length} صنف بالكامل.`];
-    if (none.length) parts.push(`ما اتجهزش: ${none.map((l) => l.productName).join("، ")}.`);
-    parts.push(`المطلوب منك ${toPounds(total).toLocaleString("en-US")} ج.م.`);
-    await notify(tx, [o.merchantId], `أوردر #${o.number} اتجهز`, parts.join(" "), `/merchant/orders/${id}`);
+    // Say plainly what is missing: "3 من 5 باكو" or "ما اتجهزش".
+    const missing = ls
+      .filter((l) => given.get(l.id)! < l.qtyOrdered)
+      .map((l) => `${l.productName} (${given.get(l.id) ? `اتجهز ${given.get(l.id)} من ${qtyLabel(l.qtyOrdered, l.unit)}` : "ما اتجهزش"})`);
+    const nothing = ls.every((l) => given.get(l.id) === 0);
+    const due = `المطلوب منك ${egp(total)}.`;
+    const [title, text] = !missing.length
+      ? [`أوردر #${o.number} اتجهز`, `اتجهز بالكامل. ${due}`]
+      : nothing
+        ? [`أوردر #${o.number} ما اتجهزش`, "مفيش ولا صنف منه كان متاح، ومش مطلوب منك حاجة عليه."]
+        : [`أوردر #${o.number} اتجهز جزء منه`, `الناقص: ${missing.join("، ")}. ${due}`];
+    await notify(tx, [o.merchantId], title, text, `/merchant/orders/${id}`);
     await notify(tx, await adminIds(tx), `أوردر #${o.number} اتجهز`, `القيمة النهائية ${toPounds(total).toLocaleString("en-US")} ج.م.`, `/admin/orders`);
     return { ok: true, finalTotal: toPounds(total) };
   });
@@ -589,6 +598,49 @@ export async function adminOrder(id: string) {
   const detail = await merchantOrder(o.merchantId, id);
   const s = await storeOrder(id);
   return { ...detail, merchantId: o.merchantId, merchantName: s.merchantName, shopName: s.shopName, preparedByName: s.preparedByName };
+}
+
+export const correctInput = z.object({
+  lines: z.array(z.object({ lineId: uuid, qtyPrepared: z.number().int("الكمية لازم تكون رقم صحيح.").min(0, "الكمية مينفعش تبقى بالسالب.") })).min(1),
+  extraDiscount: money,
+  reason: z.string().trim().min(3, "اكتب سبب التعديل. التاجر هيشوفه.").max(300),
+});
+
+// Admin fixes a prepared order (returned items, wrong count, manual discount).
+// The merchant's balance follows by itself because it is always summed from final totals.
+export async function correctOrder(adminId: string, id: string, input: z.infer<typeof correctInput>) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${orders} where ${orders.id} = ${id} for update`);
+    const [o] = await tx.select().from(orders).where(eq(orders.id, id));
+    if (!o) throw errors.notFound("الأوردر");
+    if (o.status !== "prepared") throw errors.conflict("التعديل ده للأوردر اللي اتجهز بس.");
+    const ls = await tx.select().from(orderLines).where(eq(orderLines.orderId, id));
+    const given = new Map(input.lines.map((l) => [l.lineId, l.qtyPrepared]));
+    if (ls.some((l) => !given.has(l.id)) || given.size !== ls.length) throw errors.badRequest("لازم تبعت كمية كل صنف في الأوردر.");
+    let items = 0;
+    for (const l of ls) {
+      const q = given.get(l.id)!;
+      if (q > l.qtyOrdered) throw errors.badRequest(`«${l.productName}»: الكمية أكتر من اللي التاجر طلبه.`);
+      items += lineNet(l) * q;
+    }
+    const extra = toPiasters(input.extraDiscount);
+    if (extra > items) throw errors.badRequest("الخصم أكبر من قيمة الأوردر.", { extraDiscount: `أقصى خصم ${egp(items)}.` });
+    const changed = ls.filter((l) => given.get(l.id) !== (l.qtyPrepared ?? 0));
+    if (!changed.length && extra === o.extraDiscount) throw errors.badRequest("ما غيّرتش حاجة في الأوردر.");
+    for (const l of changed) await tx.update(orderLines).set({ qtyPrepared: given.get(l.id)! }).where(eq(orderLines.id, l.id));
+    const total = items - extra;
+    await tx.update(orders).set({ finalTotal: total, extraDiscount: extra, correctionReason: input.reason, correctedAt: new Date() }).where(eq(orders.id, id));
+    await notify(tx, [o.merchantId], `أوردر #${o.number} اتعدّل`, `الإدارة عدّلت الحساب من ${egp(o.finalTotal ?? 0)} لـ ${egp(total)}. السبب: ${input.reason}`, `/merchant/orders/${id}`);
+    await audit(tx, adminId, "correct", "order", id, {
+      number: o.number,
+      reason: input.reason,
+      total: { from: toPounds(o.finalTotal ?? 0), to: toPounds(total) },
+      extraDiscount: { from: toPounds(o.extraDiscount), to: toPounds(extra) },
+      lines: changed.map((l) => ({ product: l.productName, from: l.qtyPrepared, to: given.get(l.id) })),
+    });
+    return { ok: true, finalTotal: toPounds(total) };
+  });
 }
 
 export const adminCancelInput = z.object({ reason: optionalText });

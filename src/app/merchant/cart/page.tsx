@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Box, Center, MBtn, MobileHeader, Note, Stepper, UNIT_AR } from "@/components/mobile";
 import { api, ApiClientError, egp, num } from "@/lib/api-client";
+import { ListSkeleton, LoadError } from "@/components/states";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 import type { Catalog } from "../catalog-ui";
 import { useMerchant, useSub } from "../shell";
@@ -14,7 +16,7 @@ export default function CartPage() {
   const { cart, setCart, clearCart, reloadHome } = useMerchant();
   const sub = useSub();
   const router = useRouter();
-  const { data } = useData<Catalog>("/api/merchant/catalog");
+  const { data, error: loadError, loading, reload } = useData<Catalog>("/api/merchant/catalog");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -22,7 +24,7 @@ export default function CartPage() {
   const lines = cart.lines.map((l, i) => ({ ...l, i, p: byId.get(l.productId) }));
   const missing = data ? lines.filter((l) => !l.p) : [];
   // Every total on this page comes from the server.
-  const { quote, fresh } = useQuote(cart.lines, cart.editingOrderId);
+  const { quote, fresh, error: quoteError, retry } = useQuote(cart.lines, cart.editingOrderId);
   const qLine = (i: number) => {
     const q = quote?.lines[i];
     return q && q.available && q.productId === cart.lines[i]?.productId && q.unit === cart.lines[i]?.unit ? q : null;
@@ -43,6 +45,7 @@ export default function CartPage() {
       const res = editing
         ? await api<{ id: string; number: number }>("PUT", `/api/merchant/orders/${editing}`, payload)
         : await api<{ id: string; number: number }>("POST", "/api/merchant/orders", payload);
+      toast.ok(editing ? `التعديل على أوردر #${num(res.number)} اتحفظ.` : `أوردر #${num(res.number)} اتبعت للمخزن.`);
       clearCart();
       reloadHome();
       router.push(`/merchant/orders/${res.id}?placed=${editing ? "edited" : "new"}`);
@@ -73,7 +76,9 @@ export default function CartPage() {
           </Center>
         )}
         {missing.length > 0 && <Note tone="bad">في {num(missing.length)} صنف في السلة مبقاش متاح. شيله عشان تكمّل.</Note>}
-        {lines.map((l) => (
+        {cart.lines.length > 0 && loadError && <LoadError message={loadError} onRetry={reload} busy={loading} />}
+        {cart.lines.length > 0 && !data && !loadError && <ListSkeleton rows={cart.lines.length} />}
+        {data && lines.map((l) => (
           <Box key={`${l.productId}:${l.unit}`} className="flex flex-col gap-2.5 p-3.5">
             <div className="flex justify-between gap-2">
               <div className="flex flex-col">
@@ -102,7 +107,7 @@ export default function CartPage() {
                 />
                 <div className={`flex flex-col items-end transition-opacity ${dim}`}>
                   {qLine(l.i) && qLine(l.i)!.origTotal > qLine(l.i)!.total && (
-                    <span className="text-xs text-[#8a8396] line-through">{egp(qLine(l.i)!.origTotal)}</span>
+                    <span className="text-xs text-red-600 line-through">{egp(qLine(l.i)!.origTotal)}</span>
                   )}
                   <strong className="text-base text-brand-2">{qLine(l.i) ? egp(qLine(l.i)!.total) : "…"}</strong>
                 </div>
@@ -141,6 +146,14 @@ export default function CartPage() {
             </Box>
             <Note>مش هتدفع دلوقتي. الأوردر هيروح للمخزن، وهتدفع حسب اللي اتجهز فعلًا.</Note>
             {quote?.limitMessage && <Note tone="bad">{quote.limitMessage}</Note>}
+            {quoteError && (
+              <Note tone="bad">
+                الإجمالي ما اتحسبش: {quoteError}{" "}
+                <button className="font-bold underline" onClick={retry}>
+                  حاول تاني
+                </button>
+              </Note>
+            )}
             {err && <Note tone="bad">{err}</Note>}
             <MBtn onClick={checkout} disabled={busy || missing.length > 0 || !data || overMax || !!quote?.limitMessage}>
               {busy ? "لحظة…" : editing ? `حفظ التعديل على أوردر #${num(cart.editingNumber)}` : "إتمام الطلب"}

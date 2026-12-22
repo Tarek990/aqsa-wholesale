@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BellLink, Center, MobileHeader } from "@/components/mobile";
+import { ListSkeleton, LoadError } from "@/components/states";
 import { num, timeAgoAr } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { useStore, useStoreSub } from "./shell";
@@ -38,7 +39,7 @@ export default function StoreHome() {
   const { unread, me } = useStore();
   const sub = useStoreSub();
   const [f, setF] = useState<F>("new");
-  const { data, error, reload } = useData<List>(`/api/store/orders?status=${f}`);
+  const { data, error, loading, switching, reload } = useData<List>(`/api/store/orders?status=${f}`);
 
   // New orders show up without refreshing the page.
   useEffect(() => {
@@ -66,10 +67,10 @@ export default function StoreHome() {
             );
           })}
         </div>
-        {error && <Center>{error}</Center>}
-        {!data && !error && <Center>جاري التحميل…</Center>}
-        {data && !data.orders.length && <Center>مفيش أوردرات هنا دلوقتي.</Center>}
-        {data?.orders.map((o) => {
+        {error && !switching && <LoadError message={error} onRetry={reload} busy={loading} />}
+        {((!data && !error) || switching) && <ListSkeleton />}
+        {data && !switching && !data.orders.length && <Center>مفيش أوردرات هنا دلوقتي.</Center>}
+        {!switching && data?.orders.map((o) => {
           const [label, cls] = STORE_STATUS[o.status] ?? STORE_STATUS.new;
           const when = o.status === "prepared" ? `اتجهز ${timeAgoAr(o.preparedAt!)}` : `وصل ${timeAgoAr(o.createdAt)}`;
           return (

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
-import { Box, Center, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
+import { Box, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
+import { DetailSkeleton, LoadError } from "@/components/states";
 import { Confirm } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp, num } from "@/lib/api-client";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 import { useMerchant } from "../../shell";
 import { StatusPill } from "../../status";
@@ -23,6 +25,9 @@ type Order = {
   canEdit: boolean;
   estimatedTotal: number;
   finalTotal: number | null;
+  extraDiscount: number;
+  correctionReason: string | null;
+  correctedAt: string | null;
   paid: number;
   remaining: number | null;
   lines: Line[];
@@ -33,14 +38,14 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
   const { placed } = use(searchParams);
   const router = useRouter();
   const { setCart, reloadHome } = useMerchant();
-  const { data: o, error, reload } = useData<Order>(`/api/merchant/orders/${id}`);
+  const { data: o, error, loading, reload } = useData<Order>(`/api/merchant/orders/${id}`);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showInvoice, setShowInvoice] = useState(false);
 
-  if (error) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><Center>{error}</Center></>;
-  if (!o) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><Center>جاري التحميل…</Center></>;
+  if (error && !o) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><div className="p-4"><LoadError message={error} onRetry={reload} busy={loading} /></div></>;
+  if (!o) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><div className="p-4"><DetailSkeleton /></div></>;
 
   const prepared = o.status === "prepared";
 
@@ -54,6 +59,7 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
     setErr(null);
     try {
       await api("POST", `/api/merchant/orders/${id}/cancel`);
+      toast.ok(`أوردر #${num(o?.number)} اتلغى.`);
       setCancelOpen(false);
       reload();
       reloadHome();
@@ -108,7 +114,7 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
               <div className="flex flex-col gap-0.5">
                 <strong className="text-[15px]">{l.productName}</strong>
                 <span className="text-[13px] text-muted">
-                  طلبت {qtyAr(l.qtyOrdered, l.unit)} · {egp(l.net)} للوحدة
+                  طلبت {qtyAr(l.qtyOrdered, l.unit)} · {egp(l.net)} للوحدة{l.net < l.price && <s className="ms-1 whitespace-nowrap text-red-600">{egp(l.price)}</s>}
                 </span>
                 <span className={`text-[13px] font-bold ${color}`}>{state}</span>
               </div>
@@ -139,7 +145,14 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
                 )}
               </Box>
             )}
+            {o.correctedAt && <Note tone="brand">الإدارة عدّلت الأوردر ده يوم {dateAr(o.correctedAt)}. السبب: {o.correctionReason}</Note>}
             <Box className="flex flex-col gap-2 p-4 text-[15px]">
+              {o.extraDiscount > 0 && (
+                <div className="flex justify-between text-red-600">
+                  <span>خصم إضافي من الإدارة</span>
+                  <span>− {egp(o.extraDiscount)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted">قيمة اللي اتجهز بعد الخصم</span>
                 <strong>{egp(o.finalTotal)}</strong>

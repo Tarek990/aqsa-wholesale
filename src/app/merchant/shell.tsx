@@ -27,6 +27,7 @@ const EMPTY: Cart = { lines: [], editingOrderId: null, editingNumber: null, note
 
 type Ctx = {
   home: Home | null;
+  homeError: string | null;
   reloadHome: () => void;
   wrongRole: boolean;
   cart: Cart;
@@ -52,6 +53,7 @@ const ICONS = {
 export function MerchantShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [home, setHome] = useState<Home | null>(null);
+  const [homeError, setHomeError] = useState<string | null>(null);
   const [wrongRole, setWrongRole] = useState(false);
   const [tick, setTick] = useState(0);
   const [cart, setCartState] = useState<Cart>(EMPTY);
@@ -63,6 +65,7 @@ export function MerchantShell({ children }: { children: ReactNode }) {
       .then((h) => {
         if (!alive) return;
         setHome(h);
+        setHomeError(null);
         const key = `aqsa_cart_${h.phone}`;
         setCartKey((k) => {
           if (k !== key) {
@@ -74,7 +77,11 @@ export function MerchantShell({ children }: { children: ReactNode }) {
           return key;
         });
       })
-      .catch((e) => alive && e?.status === 403 && setWrongRole(true));
+      .catch((e) => {
+        if (!alive) return;
+        if (e?.status === 403) setWrongRole(true);
+        else setHomeError((e as Error).message);
+      });
     return () => {
       alive = false;
     };
@@ -101,7 +108,7 @@ export function MerchantShell({ children }: { children: ReactNode }) {
   const clearCart = useCallback(() => setCart(EMPTY), [setCart]);
   const reloadHome = useCallback(() => setTick((t) => t + 1), []);
 
-  const value = useMemo(() => ({ home, reloadHome, wrongRole, cart, setCart, addToCart, clearCart }), [home, reloadHome, wrongRole, cart, setCart, addToCart, clearCart]);
+  const value = useMemo(() => ({ home, homeError, reloadHome, wrongRole, cart, setCart, addToCart, clearCart }), [home, homeError, reloadHome, wrongRole, cart, setCart, addToCart, clearCart]);
 
   if (wrongRole)
     return (
@@ -136,5 +143,10 @@ export function MerchantShell({ children }: { children: ReactNode }) {
 // "محمد قدري · خصمك 33%"
 export function useSub() {
   const { home } = useMerchant();
-  return home ? `${home.name} · خصمك ${home.discountPct.toLocaleString("ar-EG-u-nu-latn")}%` : "";
+  if (!home) return "";
+  return (
+    <>
+      {home.name} · <span className={home.discountPct > 0 ? "font-bold text-red-600" : ""}>خصمك {home.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>
+    </>
+  );
 }

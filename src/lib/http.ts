@@ -21,7 +21,7 @@ export const errors = {
   notFound: (what = "العنصر") => new ApiError(404, "not_found", `${what} مش موجود.`),
   conflict: (message: string) => new ApiError(409, "conflict", message),
   badRequest: (message: string, fields?: Record<string, string>) => new ApiError(400, "bad_request", message, fields),
-  tooMany: () => new ApiError(429, "too_many_requests", "محاولات كتير. استنى دقيقة وجرّب تاني."),
+  tooMany: () => new ApiError(429, "too_many_requests", "محاولات كتير غلط. استنى 10 دقايق وجرّب تاني."),
 };
 
 export function json<T>(data: T, status = 200) {

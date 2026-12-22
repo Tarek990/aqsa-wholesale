@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "./toast";
+
 // Small fetch wrapper for the dashboard. Throws ApiClientError with the Arabic message from the server.
 export class ApiClientError extends Error {
   constructor(
@@ -18,17 +20,40 @@ function appHeader(): Record<string, string> {
   return app ? { "x-aqsa-app": app } : {};
 }
 
-export async function api<T = unknown>(method: string, path: string, data?: unknown): Promise<T> {
+const OFFLINE = "مفيش اتصال بالسيرفر. اتأكد من النت.";
+const TIMEOUT_MS = 30_000;
+
+function networkError(e: unknown, method: string) {
+  if (!(e instanceof DOMException && e.name === "TimeoutError")) return new ApiClientError(0, OFFLINE);
+  return new ApiClientError(
+    0,
+    method === "GET" ? "السيرفر اتأخر في الرد. جرّب تاني." : "السيرفر اتأخر في الرد. حدّث الصفحة واتأكد إن العملية ما تمتش قبل ما تعيدها.",
+  );
+}
+
+// Every failed action (anything but GET) also shows a toast, so no error passes silently.
+// `silent` is for background calls the user didn't ask for.
+export async function api<T = unknown>(method: string, path: string, data?: unknown, opts?: { silent?: boolean }): Promise<T> {
+  try {
+    return await request<T>(method, path, data);
+  } catch (e) {
+    if (method !== "GET" && !opts?.silent) toast.error((e as Error).message);
+    throw e;
+  }
+}
+
+async function request<T>(method: string, path: string, data?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { ...appHeader(), ...(data !== undefined ? { "content-type": "application/json" } : {}) },
       body: data !== undefined ? JSON.stringify(data) : undefined,
       cache: "no-store",
     });
-  } catch {
-    throw new ApiClientError(0, "مفيش اتصال بالسيرفر. اتأكد من النت.");
+  } catch (e) {
+    throw networkError(e, method);
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) {
@@ -45,13 +70,24 @@ export const egp = (n: number | null | undefined) =>
 
 // Uploads one image (already compressed) and returns its id.
 export async function uploadImage(blob: Blob): Promise<{ id: string; url: string }> {
+  try {
+    const res = await sendImage(blob);
+    toast.ok("الصورة اترفعت.");
+    return res;
+  } catch (e) {
+    toast.error((e as Error).message);
+    throw e;
+  }
+}
+
+async function sendImage(blob: Blob): Promise<{ id: string; url: string }> {
   const form = new FormData();
   form.append("file", blob, "photo.jpg");
   let res: Response;
   try {
     res = await fetch("/api/uploads", { method: "POST", body: form, headers: appHeader() });
   } catch {
-    throw new ApiClientError(0, "مفيش اتصال بالسيرفر. اتأكد من النت.");
+    throw new ApiClientError(0, OFFLINE);
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new ApiClientError(res.status, body?.error?.message ?? "الصورة ما اترفعتش.");

@@ -154,6 +154,10 @@ export const orders = pgTable(
     // Estimated total at ordering time (piasters). Final total is set after preparation.
     estimatedTotal: bigint("estimated_total", { mode: "number" }).notNull(),
     finalTotal: bigint("final_total", { mode: "number" }),
+    // Set when the admin corrects a prepared order. finalTotal is already after this discount.
+    extraDiscount: bigint("extra_discount", { mode: "number" }).notNull().default(0),
+    correctionReason: text("correction_reason"),
+    correctedAt: timestamp("corrected_at", { withTimezone: true }),
     preparedBy: uuid("prepared_by").references(() => users.id, { onDelete: "set null" }),
     preparingStartedAt: timestamp("preparing_started_at", { withTimezone: true }),
     preparedAt: timestamp("prepared_at", { withTimezone: true }),
@@ -277,6 +281,13 @@ export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").notNull(),
   updatedAt: updatedAt(),
+});
+
+// Wrong-password counter per phone + IP. In the database so every server instance sees it.
+export const loginAttempts = pgTable("login_attempts", {
+  key: text("key").primaryKey(),
+  fails: integer("fails").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
 // Who changed what. Every admin write goes here.

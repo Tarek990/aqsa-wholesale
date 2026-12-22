@@ -2,9 +2,9 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { loginAttempts, users } from "@/db/schema";
 import { errors } from "./http";
 
 export type Role = "admin" | "merchant" | "storekeeper";
@@ -128,21 +128,27 @@ export async function verifyPassword(pw: string, hash: string | null) {
   return hash ? ok : false;
 }
 
-/* ───── Login throttling (per server instance) ───── */
+/* ───── Login throttling (in the database, shared by all server instances) ───── */
 
-const attempts = new Map<string, { count: number; until: number }>();
 const MAX_FAILS = 5;
 const WINDOW_MS = 10 * 60 * 1000;
 
-export function checkThrottle(key: string) {
-  const a = attempts.get(key);
-  if (a && a.until > Date.now() && a.count >= MAX_FAILS) throw errors.tooMany();
+export async function checkThrottle(key: string) {
+  const db = await getDb();
+  const [a] = await db.select().from(loginAttempts).where(eq(loginAttempts.key, key));
+  if (a && a.expiresAt.getTime() > Date.now() && a.fails >= MAX_FAILS) throw errors.tooMany();
 }
-export function recordFail(key: string) {
-  const a = attempts.get(key);
-  if (!a || a.until < Date.now()) attempts.set(key, { count: 1, until: Date.now() + WINDOW_MS });
-  else a.count++;
+export async function recordFail(key: string) {
+  const db = await getDb();
+  const now = new Date();
+  await db.delete(loginAttempts).where(lt(loginAttempts.expiresAt, now));
+  // One statement, so wrong passwords sent at the same moment are all counted.
+  await db
+    .insert(loginAttempts)
+    .values({ key, fails: 1, expiresAt: new Date(now.getTime() + WINDOW_MS) })
+    .onConflictDoUpdate({ target: loginAttempts.key, set: { fails: sql`${loginAttempts.fails} + 1` } });
 }
-export function clearFails(key: string) {
-  attempts.delete(key);
+export async function clearFails(key: string) {
+  const db = await getDb();
+  await db.delete(loginAttempts).where(eq(loginAttempts.key, key));
 }

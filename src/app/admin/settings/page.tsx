@@ -1,21 +1,23 @@
 "use client";
 
 import { useState } from "react";
+import { LoadError } from "@/components/states";
 import { Alert, Button, Card, Field, Input, Loading, PageHead } from "@/components/ui";
 import { api, ApiClientError } from "@/lib/api-client";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 
 type Settings = { companyName: string; instapayNumber: string; walletNumber: string; supportPhone: string };
 
 export default function SettingsPage() {
-  const { data } = useData<Settings>("/api/admin/settings");
-  if (!data) return <Loading />;
+  const { data, error, loading, reload } = useData<Settings>("/api/admin/settings");
+  if (!data) return error ? <LoadError message={error} onRetry={reload} busy={loading} /> : <Loading />;
   return <SettingsForm initial={data} />;
 }
 
 function SettingsForm({ initial }: { initial: Settings }) {
   const [f, setF] = useState<Settings>(initial);
-  const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -23,14 +25,14 @@ function SettingsForm({ initial }: { initial: Settings }) {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setMsg(null);
+    setErr(null);
     setFields({});
     try {
       await api("PATCH", "/api/admin/settings", f);
-      setMsg({ tone: "ok", text: "اتحفظت الإعدادات." });
+      toast.ok("اتحفظت الإعدادات.");
     } catch (e) {
       const ae = e as ApiClientError;
-      setMsg({ tone: "bad", text: ae.message });
+      setErr(ae.message);
       setFields(ae.fields ?? {});
     }
     setBusy(false);
@@ -53,7 +55,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Field label="رقم للتواصل" error={fields.supportPhone}>
             <Input value={f.supportPhone} onChange={set("supportPhone")} dir="ltr" className="text-left" />
           </Field>
-          {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+          {err && <Alert>{err}</Alert>}
           <div>
             <Button type="submit" disabled={busy}>
               {busy ? "بيتحفظ…" : "حفظ"}

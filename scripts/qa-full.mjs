@@ -569,6 +569,48 @@ const codes = [];
 for (let i = 0; i < 7; i++) codes.push((await bf("POST", "/api/auth/login", { phone: phoneOf(6), password: "wrong" + i })).status);
 check("THR-01", "after 5 wrong passwords -> 429 'wait'", codes.slice(5).every((c) => c === 429), codes);
 
+r = await bf("POST", "/api/auth/login", { phone: phoneOf(1), password: "Store#1234" });
+check("THR-02", "the lock is per phone: another account still logs in", r.status === 200, r.status);
+
+/* ═════════════ 12b. CORRECTING A PREPARED ORDER ═════════════ */
+S("12b. Correcting a prepared order");
+
+r = await admin("POST", "/api/admin/merchants", { name: "تاجر اختبار تعديل", phone: phoneOf(9), password: "Merch#1234" });
+const mEId = r.data?.id;
+const mE = client("merchant");
+await mE("POST", "/api/auth/login", { phone: phoneOf(9), password: "Merch#1234" });
+r = await mE("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 5 }]));
+const oE = r.data?.id;
+const fix = (qtyPrepared, extraDiscount, reason = "مرتجع اختبار") => ({ lines: [{ lineId: eLine, qtyPrepared }], extraDiscount, reason });
+r = await admin("GET", `/api/admin/orders/${oE}`);
+const eLine = r.data?.lines?.[0]?.id;
+r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(3, 0));
+check("COR-01", "can't correct an order that isn't prepared -> 409", r.status === 409, r.body);
+await winner("POST", `/api/store/orders/${oE}/start`, {});
+await winner("POST", `/api/store/orders/${oE}/finish`, { lines: [{ lineId: eLine, qtyPrepared: 4 }] });
+r = await mE("GET", "/api/notifications");
+check("NOT-04", "partial order: message names what is missing", r.data?.items?.some((n) => /جزء منه/.test(n.title) && /اتجهز 4 من 5 باكو/.test(n.body)), r.data?.items?.[0]);
+const unit = (await mE("GET", `/api/merchant/orders/${oE}`)).data?.finalTotal / 4;
+r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(3, 20));
+check("COR-02", "one pack returned + 20 discount -> new total", r.status === 200 && r.data.finalTotal === unit * 3 - 20, r.body);
+r = await mE("GET", "/api/merchant/home");
+check("COR-03", "merchant balance follows the correction", r.data?.balance === unit * 3 - 20, r.data);
+r = await mE("GET", `/api/merchant/orders/${oE}`);
+check("COR-04", "merchant sees the discount and the reason", r.data?.extraDiscount === 20 && r.data?.correctionReason === "مرتجع اختبار" && r.data?.lines[0].qtyPrepared === 3, r.data);
+r = await mE("GET", "/api/notifications");
+check("COR-05", "merchant is notified", r.data?.items?.some((n) => /اتعدّل/.test(n.title)), r.data?.items?.[0]);
+r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(6, 0));
+check("COR-06", "more than ordered -> 400", r.status === 400, r.body);
+r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(1, unit + 1));
+check("COR-07", "discount bigger than the order -> 400", r.status === 400, r.body);
+r = await admin("POST", `/api/admin/orders/${oE}/correct`, fix(2, 0, ""));
+check("COR-08", "reason is required -> 400", r.status === 400, r.body);
+r = await mE("POST", `/api/admin/orders/${oE}/correct`, fix(0, 0));
+check("COR-09", "merchant can't correct his own order -> 403", r.status === 403, r.status);
+r = await winner("GET", `/api/store/orders/${oE}`);
+check("COR-10", "storekeeper still sees no prices or discount", r.data && !/extraDiscount|finalTotal|correction/.test(JSON.stringify(r.data)), r.data);
+await admin("DELETE", `/api/admin/merchants/${mEId}`);
+
 /* ═════════════ 13. SETTINGS & OVERVIEW ═════════════ */
 S("13. Settings and overview");
 

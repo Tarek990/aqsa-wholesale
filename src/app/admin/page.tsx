@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LoadError, TilesSkeleton } from "@/components/states";
 import { Card, PageHead } from "@/components/ui";
 import { egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
@@ -17,7 +18,7 @@ type Overview = {
 };
 
 export default function AdminHome() {
-  const { data, error } = useData<Overview>("/api/admin/overview");
+  const { data, error, loading, reload } = useData<Overview>("/api/admin/overview");
   const tiles = data
     ? [
         { label: "تجار مفعّلين", value: `${data.activeMerchants} من ${data.merchants}`, href: "/admin/merchants" },
@@ -33,7 +34,8 @@ export default function AdminHome() {
   return (
     <>
       <PageHead title="أهلًا بيك" sub="ملخص سريع للسيستم" />
-      {error && <p className="text-sm font-bold text-bad">{error}</p>}
+      {error && <LoadError message={error} onRetry={reload} busy={loading} />}
+      {!data && !error && <TilesSkeleton />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} href={t.href}>
@@ -47,7 +49,7 @@ export default function AdminHome() {
       <Card className="mt-6 p-5 text-sm leading-7 text-muted">
         ابدأ بإضافة <Link href="/admin/products" className="font-bold text-brand underline">الأقسام والمنتجات</Link>، وبعدها{" "}
         <Link href="/admin/merchants" className="font-bold text-brand underline">التجار</Link> و
-        <Link href="/admin/staff" className="font-bold text-brand underline">أمناء المخزن</Link>. الأوردرات والمدفوعات هتشتغل لما نخلّص تطبيق التاجر وأمين المخزن.
+        <Link href="/admin/staff" className="font-bold text-brand underline">أمناء المخزن</Link>.
       </Card>
     </>
   );

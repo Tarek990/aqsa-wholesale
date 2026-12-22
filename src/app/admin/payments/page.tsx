@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp } from "@/lib/api-client";
+import { LoadError } from "@/components/states";
+import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 
 type Pay = {
@@ -28,7 +30,7 @@ const ST: Record<Pay["status"], [string, "warn" | "ok" | "muted"]> = {
 
 export default function PaymentsPage() {
   const [status, setStatus] = useState("pending");
-  const { data, error, reload } = useData<Pay[]>(`/api/admin/payments${status ? `?status=${status}` : ""}`);
+  const { data, error, loading, switching, reload } = useData<Pay[]>(`/api/admin/payments${status ? `?status=${status}` : ""}`);
   const [view, setView] = useState<Pay | null>(null);
   const [record, setRecord] = useState(false);
 
@@ -47,9 +49,9 @@ export default function PaymentsPage() {
           <option value="">الكل</option>
         </Select>
       </div>
-      {error && <Alert>{error}</Alert>}
+      {error && !switching && <LoadError message={error} onRetry={reload} busy={loading} />}
       <Card className="overflow-x-auto">
-        {!data ? (
+        {error && !data ? null : !data || switching ? (
           <Loading />
         ) : !data.length ? (
           <Empty>{status === "pending" ? "مفيش وصولات مستنية موافقة." : "مفيش مدفوعات."}</Empty>
@@ -113,6 +115,7 @@ function ReviewDialog({ p, onClose, onDone }: { p: Pay; onClose: () => void; onD
     setErr(null);
     try {
       await api("POST", `/api/admin/payments/${p.id}/${kind}`, kind === "reject" ? { reason: reason || null } : undefined);
+      toast.ok(kind === "approve" ? `اتوافق على دفعة ${p.merchantName}.` : `اترفضت دفعة ${p.merchantName}.`);
       onDone();
       onClose();
     } catch (e) {
@@ -208,6 +211,7 @@ function RecordDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     setFields({});
     try {
       await api("POST", "/api/admin/payments", { merchantId, amount: Number(amount), method, reference: reference || null });
+      toast.ok("الدفعة اتسجّلت.");
       onDone();
       onClose();
     } catch (e) {

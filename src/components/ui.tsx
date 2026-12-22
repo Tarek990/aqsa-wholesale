@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { RowsSkeleton } from "./states";
 
 type BtnKind = "primary" | "ghost" | "danger" | "soft";
 const btn: Record<BtnKind, string> = {
@@ -124,7 +125,7 @@ export function Chip({
   tone,
   children,
 }: {
-  tone: "ok" | "bad" | "warn" | "brand" | "muted";
+  tone: "ok" | "bad" | "warn" | "brand" | "muted" | "discount";
   children: ReactNode;
 }) {
   const t = {
@@ -133,6 +134,7 @@ export function Chip({
     warn: "bg-warn-bg text-warn",
     brand: "bg-soft-2 text-brand",
     muted: "bg-soft text-muted",
+    discount: "bg-red-50 text-red-600",
   }[tone];
   return (
     <span
@@ -239,11 +241,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Loading() {
-  return (
-    <div className="px-6 py-14 text-center text-sm text-muted">
-      جاري التحميل…
-    </div>
-  );
+  return <RowsSkeleton />;
 }
 
 // Confirm dialog for destructive actions.

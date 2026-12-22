@@ -21,6 +21,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
   const [denied, setDenied] = useState(false);
+  const [menu, setMenu] = useState(false); // phone only: the side menu is a drawer
+
+  useEffect(() => {
+    if (!menu) return;
+    const h = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", h);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", h);
+      document.body.style.overflow = "";
+    };
+  }, [menu]);
 
   useEffect(() => {
     api<Me>("GET", "/api/auth/me")
@@ -46,8 +58,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-[#2a1240] p-4 text-white">
+    <div className="min-h-screen lg:flex">
+      <header className="sticky top-0 z-30 flex items-center gap-3 bg-[#2a1240] px-4 py-2.5 text-white lg:hidden">
+        <button onClick={() => setMenu(true)} aria-label="افتح القايمة" aria-expanded={menu} className="grid size-11 place-items-center rounded-xl bg-white/10">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+        <strong className="text-base">{NAV.find((n) => (n.href === "/admin" ? path === "/admin" : path.startsWith(n.href)))?.label}</strong>
+      </header>
+      {menu && <div className="fixed inset-0 z-40 bg-ink/50 lg:hidden" onClick={() => setMenu(false)} />}
+      <aside
+        className={`fixed inset-y-0 right-0 z-50 w-64 flex-col overflow-y-auto bg-[#2a1240] p-4 text-white lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen lg:w-60 lg:shrink-0 ${menu ? "flex" : "hidden"}`}
+      >
         <div className="mb-6 flex items-center gap-3 px-1">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.jpg" alt="" className="size-10 rounded-xl" />
@@ -55,6 +78,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <div className="font-extrabold">الأقصى</div>
             <div className="text-xs text-white/60">لوحة تحكم الجملة</div>
           </div>
+          <button onClick={() => setMenu(false)} aria-label="اقفل القايمة" className="ms-auto grid size-11 place-items-center rounded-xl bg-white/10 text-lg lg:hidden">
+            ✕
+          </button>
         </div>
         <nav className="flex flex-col gap-1">
           {NAV.map((n) => {
@@ -63,6 +89,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <Link
                 key={n.href}
                 href={n.href}
+                onClick={() => setMenu(false)}
                 className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition ${
                   active ? "bg-brand-2 text-white" : "text-white/75 hover:bg-white/10"
                 }`}
@@ -83,7 +110,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-6 lg:p-8">{children}</main>
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }
