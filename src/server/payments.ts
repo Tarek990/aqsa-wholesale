@@ -7,7 +7,7 @@ import { errors } from "@/lib/http";
 import { toPct, toPiasters, toPounds } from "@/lib/money";
 import { money, optionalText, uuid } from "@/lib/validation";
 import { adminIds, audit, notify } from "./common";
-import { merchantBalance } from "./orders";
+import { creditUse, merchantBalance } from "./orders";
 import { getSettings } from "./settings";
 import { claimUpload } from "./uploads";
 
@@ -26,6 +26,7 @@ export async function merchantHome(merchantId: string) {
   const b = await merchantBalance(db, merchantId);
   const s = await getSettings();
   const limit = u?.creditLimit ?? null;
+  const use = await creditUse(db, merchantId, limit);
   return {
     name: u?.name,
     phone: u?.phone,
@@ -35,7 +36,10 @@ export async function merchantHome(merchantId: string) {
     balance: toPounds(b.balance),
     pending: toPounds(b.pending),
     creditLimit: limit == null ? null : toPounds(limit),
-    canOrder: limit == null || b.balance < limit,
+    // Orders not prepared yet count toward the limit too.
+    openOrders: toPounds(use.open),
+    available: use.available == null ? null : toPounds(use.available),
+    canOrder: use.available == null || use.available > 0,
     payTo: { instapay: String(s.instapayNumber ?? ""), wallet: String(s.walletNumber ?? ""), supportPhone: String(s.supportPhone ?? "") },
   };
 }

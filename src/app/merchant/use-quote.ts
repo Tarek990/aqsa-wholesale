@@ -23,20 +23,20 @@ export type QuoteLine =
       origTotal: number;
       total: number;
     };
-export type Quote = { lines: QuoteLine[]; origTotal: number; discount: number; total: number };
+export type Quote = { lines: QuoteLine[]; origTotal: number; discount: number; total: number; limitMessage: string | null };
 
 // Asks the server to price the items (prices and discounts are calculated there only).
 // `fresh` is false while a newer quote is on its way, so the screen can dim the old numbers.
-export function useQuote(items: QuoteItem[]) {
-  const key = JSON.stringify(items);
+export function useQuote(items: QuoteItem[], editingOrderId: string | null = null) {
+  const key = JSON.stringify({ items, editingOrderId });
   const [state, setState] = useState<{ key: string; quote: Quote } | null>(null);
 
   useEffect(() => {
-    const list = JSON.parse(key) as QuoteItem[];
-    if (!list.length) return;
+    const input = JSON.parse(key) as { items: QuoteItem[]; editingOrderId: string | null };
+    if (!input.items.length) return;
     let alive = true;
     const t = setTimeout(() => {
-      api<Quote>("POST", "/api/merchant/quote", { items: list })
+      api<Quote>("POST", "/api/merchant/quote", input)
         .then((quote) => alive && setState({ key, quote }))
         .catch(() => {});
     }, 200);

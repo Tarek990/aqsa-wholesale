@@ -11,7 +11,7 @@ import { useMerchant, useSub } from "../shell";
 import { useQuote } from "../use-quote";
 
 export default function CartPage() {
-  const { cart, setCart, clearCart, home, reloadHome } = useMerchant();
+  const { cart, setCart, clearCart, reloadHome } = useMerchant();
   const sub = useSub();
   const router = useRouter();
   const { data } = useData<Catalog>("/api/merchant/catalog");
@@ -22,7 +22,7 @@ export default function CartPage() {
   const lines = cart.lines.map((l, i) => ({ ...l, i, p: byId.get(l.productId) }));
   const missing = data ? lines.filter((l) => !l.p) : [];
   // Every total on this page comes from the server.
-  const { quote, fresh } = useQuote(cart.lines);
+  const { quote, fresh } = useQuote(cart.lines, cart.editingOrderId);
   const qLine = (i: number) => {
     const q = quote?.lines[i];
     return q && q.available && q.productId === cart.lines[i]?.productId && q.unit === cart.lines[i]?.unit ? q : null;
@@ -140,9 +140,9 @@ export default function CartPage() {
               </div>
             </Box>
             <Note>مش هتدفع دلوقتي. الأوردر هيروح للمخزن، وهتدفع حسب اللي اتجهز فعلًا.</Note>
-            {home && !home.canOrder && !editing && <Note tone="bad">الحساب وصل لأقصى مبلغ مسموح. سدّد جزء من اللي عليك عشان تقدر تطلب.</Note>}
+            {quote?.limitMessage && <Note tone="bad">{quote.limitMessage}</Note>}
             {err && <Note tone="bad">{err}</Note>}
-            <MBtn onClick={checkout} disabled={busy || missing.length > 0 || !data || overMax}>
+            <MBtn onClick={checkout} disabled={busy || missing.length > 0 || !data || overMax || !!quote?.limitMessage}>
               {busy ? "لحظة…" : editing ? `حفظ التعديل على أوردر #${num(cart.editingNumber)}` : "إتمام الطلب"}
             </MBtn>
           </>

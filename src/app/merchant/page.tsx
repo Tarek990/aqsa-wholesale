@@ -10,7 +10,7 @@ import { useMerchant, useSub } from "./shell";
 import { useQuote } from "./use-quote";
 
 export default function ProductsPage() {
-  const { home } = useMerchant();
+  const { home, cart } = useMerchant();
   const sub = useSub();
   const { data, error } = useData<Catalog>("/api/merchant/catalog");
   const [q, setQ] = useState("");
@@ -26,9 +26,9 @@ export default function ProductsPage() {
     <>
       <MobileHeader title="المنتجات" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
       <div className="flex flex-col gap-3.5 p-4">
-        {home && !home.canOrder && (
+        {home && !home.canOrder && !cart.editingOrderId && (
           <Note tone="bad">
-            الحساب وصل لأقصى مبلغ مسموح ({egp(home.creditLimit)}). سدّد جزء من اللي عليك عشان تقدر تطلب تاني.
+            الحساب وصل لأقصى مبلغ مسموح ({egp(home.creditLimit)}). {home.openOrders > 0 ? `منهم ${egp(home.openOrders)} أوردرات لسه ما اتجهزتش. ` : ""}{home.balance > 0 ? "سدّد جزء من اللي عليك عشان تقدر تطلب تاني." : "استنى لما تتجهز وتسدّدها، أو عدّل أوردر لسه ما بدأش تجهيزه."}
           </Note>
         )}
         <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#e7e2ee] bg-white px-3.5">
@@ -80,7 +80,7 @@ export default function ProductsPage() {
 }
 
 function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }) {
-  const { addToCart, home } = useMerchant();
+  const { addToCart, home, cart } = useMerchant();
   const router = useRouter();
   const [unit, setUnit] = useState<UnitKey>("pack");
   const [qty, setQty] = useState(p.units.pack.min);
@@ -166,7 +166,7 @@ function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () => void }
         </div>
 
         <MBtn
-          disabled={(home ? !home.canOrder : false) || noUnit}
+          disabled={(home ? !home.canOrder && !cart.editingOrderId : false) || noUnit}
           onClick={() => {
             addToCart({ productId: p.id, unit, qty });
             router.push("/merchant/cart");

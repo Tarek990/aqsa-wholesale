@@ -31,7 +31,12 @@ export default function WalletPage() {
             <div className="flex flex-col gap-1 rounded-3xl bg-brand p-4.5 text-white">
               <span className="text-sm opacity-85">{data.balance < 0 ? "ليك عند الشركة" : "الباقي عليك"}</span>
               <strong className="text-3xl font-extrabold">{egp(Math.abs(data.balance))}</strong>
-              {home?.creditLimit != null && <span className="text-xs opacity-80">أقصى مبلغ مسموح يبقى عليك: {egp(home.creditLimit)}</span>}
+              {home?.creditLimit != null && (
+                <span className="text-xs opacity-80">
+                  أقصى مبلغ مسموح: {egp(home.creditLimit)}
+                  {home.openOrders > 0 ? ` · أوردرات لسه ما اتجهزتش: ${egp(home.openOrders)}` : ""} · المتاح ليك: {egp(home.available)}
+                </span>
+              )}
             </div>
             {data.balance > 0 && (
               <Link href="/merchant/pay" className="grid h-[52px] place-items-center rounded-2xl bg-brand-2 text-base font-bold text-white">

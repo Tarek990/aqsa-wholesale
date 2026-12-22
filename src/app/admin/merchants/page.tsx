@@ -270,7 +270,7 @@ function MerchantForm({
           <Field
             label="أقصى مبلغ يبقى عليه (اختياري)"
             error={fields.creditLimit}
-            hint="لو اللي عليه وصل للرقم ده، مش هيقدر يطلب أوردر جديد لحد ما يسدد جزء. سيبه فاضي = مفيش حد."
+            hint="اللي عليه + أوردراته اللي لسه ما اتجهزتش مش هيعدّوا الرقم ده. سيبه فاضي = مفيش حد."
           >
             <Input type="number" min={0} step="0.01" value={f.creditLimit} onChange={set("creditLimit")} placeholder="من غير حد" />
           </Field>

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import {
@@ -141,6 +141,8 @@ export const quoteInput = z.object({
       }),
     )
     .max(200),
+  // Set when the cart is an edit of an open order, so that order isn't counted twice.
+  editingOrderId: uuid.nullish(),
 });
 
 export async function quoteCart(merchantId: string, input: z.infer<typeof quoteInput>) {
@@ -182,7 +184,8 @@ export async function quoteCart(merchantId: string, input: z.infer<typeof quoteI
       total: toPounds(unitNet * it.qty),
     };
   });
-  return { lines, origTotal: toPounds(orig), discount: toPounds(orig - net), total: toPounds(net) };
+  const limitMessage = await limitProblem(db, merchantId, info.creditLimit, net, input.editingOrderId);
+  return { lines, origTotal: toPounds(orig), discount: toPounds(orig - net), total: toPounds(net), limitMessage };
 }
 
 // Merges duplicates, checks every product and minimum, and prices each line.
@@ -213,23 +216,54 @@ async function priceLines(db: Exec, merchantId: string, input: OrderInput) {
     if (p.maxPacks != null && n > p.maxPacks) throw errors.badRequest(maxMsg(p));
   }
   const total = lines.reduce((a, l) => a + applyDiscount(l.unitPrice, l.discountBp) * l.qtyOrdered, 0);
-  return { lines, total, info };
+  return { lines, total };
 }
 
-async function assertCanOrder(db: Exec, merchantId: string, creditLimit: number | null) {
-  if (creditLimit == null) return;
+// How much of his credit limit a merchant has used: what he owes for prepared orders
+// plus the estimated value of his orders that are not prepared yet (piasters).
+export async function creditUse(db: Exec, merchantId: string, creditLimit: number | null, exceptOrderId?: string | null) {
   const { balance } = await merchantBalance(db, merchantId);
-  if (balance >= creditLimit)
-    throw errors.conflict(
-      `الحساب وصل لأقصى مبلغ مسموح (${toPounds(creditLimit).toLocaleString("en-US")} ج.م). سدّد جزء من اللي عليك عشان تقدر تطلب تاني.`,
-    );
+  const [r] = await db
+    .select({ open: sql<string>`coalesce(sum(${orders.estimatedTotal}), 0)::bigint` })
+    .from(orders)
+    .where(and(eq(orders.merchantId, merchantId), inArray(orders.status, ["new", "preparing"]), exceptOrderId ? ne(orders.id, exceptOrderId) : undefined));
+  const open = Number(r.open);
+  return { balance, open, available: creditLimit == null ? null : Math.max(0, creditLimit - balance - open) };
+}
+
+const egp = (p: number) => `${toPounds(p).toLocaleString("en-US")} ج.م`;
+
+// The message when an order of `total` would pass the limit, or null when it is fine.
+async function limitProblem(db: Exec, merchantId: string, creditLimit: number | null, total: number, editingOrderId?: string | null) {
+  if (creditLimit == null) return null;
+  const { balance, open, available } = await creditUse(db, merchantId, creditLimit, editingOrderId);
+  if (total <= available!) return null;
+  if (editingOrderId) {
+    // Making an open order smaller is always allowed, even when already over the limit.
+    const [cur] = await db.select({ t: orders.estimatedTotal }).from(orders).where(and(eq(orders.id, editingOrderId), eq(orders.merchantId, merchantId)));
+    if (cur && total <= cur.t) return null;
+  }
+  const parts = [`الأوردر ده بيعدّي أقصى مبلغ مسموح ليك (${egp(creditLimit)}).`];
+  if (balance > 0) parts.push(`عليك ${egp(balance)}.`);
+  if (open > 0) parts.push(`عندك أوردرات لسه ما اتجهزتش بـ ${egp(open)}.`);
+  parts.push(`المتاح ليك ${egp(available!)}.`);
+  return parts.join(" ");
+}
+
+// Call inside a transaction. Locks the merchant's row first, so two orders sent
+// at the same moment can't both use the same remaining credit.
+async function assertWithinLimit(tx: Exec, merchantId: string, total: number, editingOrderId?: string) {
+  await tx.execute(sql`select 1 from ${merchantProfiles} where ${merchantProfiles.userId} = ${merchantId} for update`);
+  const [m] = await tx.select({ creditLimit: merchantProfiles.creditLimit }).from(merchantProfiles).where(eq(merchantProfiles.userId, merchantId));
+  const problem = await limitProblem(tx, merchantId, m?.creditLimit ?? null, total, editingOrderId);
+  if (problem) throw errors.conflict(problem);
 }
 
 export async function placeOrder(merchantId: string, merchantName: string, input: OrderInput) {
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const { lines, total, info } = await priceLines(tx, merchantId, input);
-    await assertCanOrder(tx, merchantId, info.creditLimit);
+    const { lines, total } = await priceLines(tx, merchantId, input);
+    await assertWithinLimit(tx, merchantId, total);
     const [o] = await tx
       .insert(orders)
       .values({ merchantId, estimatedTotal: total, notes: input.notes ?? null })
@@ -257,6 +291,7 @@ export async function editOrder(merchantId: string, merchantName: string, id: st
     const o = await ownOrder(tx, merchantId, id);
     if (o.status !== "new") throw tooLate();
     const { lines, total } = await priceLines(tx, merchantId, input);
+    await assertWithinLimit(tx, merchantId, total, id);
     await tx.delete(orderLines).where(eq(orderLines.orderId, id));
     await tx.insert(orderLines).values(lines.map((l) => ({ ...l, orderId: id })));
     await tx.update(orders).set({ estimatedTotal: total, notes: input.notes ?? null }).where(eq(orders.id, id));

@@ -14,6 +14,8 @@ export type Home = {
   balance: number;
   pending: number;
   creditLimit: number | null;
+  openOrders: number;
+  available: number | null;
   canOrder: boolean;
   unread: number;
   payTo: { instapay: string; wallet: string; supportPhone: string };

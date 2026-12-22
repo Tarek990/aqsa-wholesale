@@ -113,8 +113,8 @@ check("STAFF-02", "duplicate phone -> refused (409) with message", r.status === 
 r = await admin("POST", "/api/admin/staff", { name: "ق", phone: "0123", password: "1" });
 check("STAFF-03", "bad name/phone/password -> 400 with 3 field errors", r.status === 400 && Object.keys(r.err?.fields ?? {}).length >= 3, r.body);
 
-r = await admin("POST", "/api/admin/merchants", { name: "تاجر اختبار أ", phone: phoneOf(3), password: "Merch#1234", shopName: "محل أ", discountPct: 10, creditLimit: 1000 });
-check("MER-01", "create merchant (10% discount, limit 1000)", r.status === 201 && r.data?.discountPct === 10, r.body);
+r = await admin("POST", "/api/admin/merchants", { name: "تاجر اختبار أ", phone: phoneOf(3), password: "Merch#1234", shopName: "محل أ", discountPct: 10, creditLimit: 2000 });
+check("MER-01", "create merchant (10% discount, limit 2000)", r.status === 201 && r.data?.discountPct === 10, r.body);
 const mAId = r.data?.id;
 r = await admin("POST", "/api/admin/merchants", { name: "تاجر اختبار ب", phone: phoneOf(4), password: "Merch#1234", discountPct: 0 });
 const mBId = r.data?.id;
@@ -348,7 +348,7 @@ check("PAY-02", "merchant can see the invoice photo of his order", r.status === 
 r = await mB(`GET`, `/api/files/${invoiceImg}`);
 check("SEC-06", "another merchant can't see that invoice photo", r.status === 404, r.status);
 r = await mA("GET", "/api/merchant/home");
-check("PAY-03", "home balance 840, can still order (limit 1000)", r.data?.balance === 840 && r.data?.canOrder === true, r.data);
+check("PAY-03", "home balance 840, can still order (limit 2000)", r.data?.balance === 840 && r.data?.canOrder === true, r.data);
 
 r = await mA("POST", "/api/uploads", form(new TextEncoder().encode("hello"), "text/plain", "a.txt"));
 check("UPL-02", "text file upload -> 400", r.status === 400, r.body);
@@ -428,12 +428,12 @@ check("ADO-05", "merchant sees cancelled + reason", r.data?.status === "cancelle
 /* ═════════════ 8. CREDIT LIMIT ═════════════ */
 S("8. Credit limit");
 
-r = await admin("PATCH", `/api/admin/merchants/${mAId}`, { creditLimit: 100 });
 r = await mA("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 2 }]));
 const o4 = r.data?.id;
 await winner("POST", `/api/store/orders/${o4}/start`, {});
 let st = await winner("GET", `/api/store/orders/${o4}`);
 await winner("POST", `/api/store/orders/${o4}/finish`, { lines: st.data.lines.map((l) => ({ lineId: l.id, qtyPrepared: l.qtyOrdered })) });
+r = await admin("PATCH", `/api/admin/merchants/${mAId}`, { creditLimit: 100 });
 r = await mA("GET", "/api/merchant/home");
 check("LIM-01", "balance 180 >= limit 100 -> canOrder false", r.data?.balance === 180 && r.data?.canOrder === false, r.data);
 r = await mA("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 2 }]));
@@ -445,6 +445,36 @@ const o5 = r.data?.id;
 r = await admin("PATCH", `/api/admin/merchants/${mAId}`, { creditLimit: 100 });
 r = await mA("PUT", `/api/merchant/orders/${o5}`, order([{ productId: p1, unit: "pack", qty: 50 }]));
 check("LIM-04", "while over the limit, editing a new order to a bigger one is refused", r.status === 409, r.status);
+
+r = await mA("PUT", `/api/merchant/orders/${o5}`, order([{ productId: p1, unit: "pack", qty: 2 }]));
+check("LIM-05", "while over the limit, an edit that doesn't grow the order is still allowed", r.status === 200, r.body);
+
+// Open orders count. Merchant D: no discount, limit 500, product 1 pack = 100.
+r = await admin("POST", "/api/admin/merchants", { name: "تاجر اختبار حد", phone: phoneOf(8), password: "Merch#1234", creditLimit: 500 });
+const mDId = r.data?.id;
+const mD = client("merchant");
+await mD("POST", "/api/auth/login", { phone: phoneOf(8), password: "Merch#1234" });
+const packs = (qty) => order([{ productId: p1, unit: "pack", qty }]);
+r = await mD("POST", "/api/merchant/orders", packs(6));
+check("LIM-06", "a single order bigger than the limit (600 > 500) -> 409", r.status === 409, r.body);
+r = await mD("POST", "/api/merchant/orders", packs(3));
+const oD = r.data?.id;
+r = await mD("GET", "/api/merchant/home");
+check("LIM-07", "open order of 300 is counted: available 200, balance 0", r.data?.available === 200 && r.data?.openOrders === 300 && r.data?.balance === 0, r.data);
+r = await mD("POST", "/api/merchant/quote", packs(3));
+check("LIM-08", "cart quote warns before ordering", /أقصى مبلغ/.test(r.data?.limitMessage ?? ""), r.data);
+r = await mD("POST", "/api/merchant/quote", { ...packs(5), editingOrderId: oD });
+check("LIM-09", "when editing, the order itself isn't counted twice", r.data?.limitMessage === null, r.data);
+const race = await Promise.all([mD("POST", "/api/merchant/orders", packs(2)), mD("POST", "/api/merchant/orders", packs(2))]);
+check("LIM-10", "two orders at the same moment with room for one -> exactly one accepted", race.map((x) => x.status).sort().join() === "201,409", race.map((x) => x.status));
+r = await mD("GET", "/api/merchant/home");
+check("LIM-11", "exactly at the limit is allowed, then canOrder false", r.data?.available === 0 && r.data?.canOrder === false, r.data);
+r = await mD("PUT", `/api/merchant/orders/${oD}`, packs(4));
+check("LIM-12", "growing an open order past the limit -> 409", r.status === 409, r.body);
+await mD("POST", `/api/merchant/orders/${oD}/cancel`, {});
+r = await mD("GET", "/api/merchant/home");
+check("LIM-13", "cancelling an order frees its amount (300)", r.data?.available === 300 && r.data?.canOrder === true, r.data);
+await admin("DELETE", `/api/admin/merchants/${mDId}`);
 
 /* ═════════════ 9. PRICE CHANGES & HISTORY ═════════════ */
 S("9. Price changes keep old orders");
