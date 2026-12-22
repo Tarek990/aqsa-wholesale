@@ -73,15 +73,14 @@ export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
-export function TilesSkeleton() {
+// Dashboard home: the week, what is waiting, then two lists.
+export function HomeSkeleton() {
   return (
-    <Wrap className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {times(7).map((i) => (
-        <div key={i} className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
-          <Bone className="h-3.5 w-24" />
-          <Bone className="h-7 w-16" />
-        </div>
-      ))}
+    <Wrap className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <Bone className="h-90 rounded-3xl" />
+      <Bone className="h-90 rounded-2xl" />
+      <Bone className="h-72 rounded-2xl" />
+      <Bone className="h-72 rounded-2xl" />
     </Wrap>
   );
 }

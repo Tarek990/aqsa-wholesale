@@ -2,10 +2,14 @@
 
 @theme inline {
   --font-sans: var(--font-cairo), system-ui, sans-serif;
+  --font-display: var(--font-kufi), var(--font-cairo), sans-serif;
+  --color-night: #2a1240;
+  --color-paper: #f4f2f8;
+  --color-stone: #e3b341;
   --color-brand: #46206a;
   --color-brand-2: #5e2b8c;
   --color-ink: #1f1a2b;
-  --color-muted: #6b6478;
+  --color-muted: #625b70;
   --color-line: #dcd5e6;
   --color-soft: #f6f3f9;
   --color-soft-2: #ece7f1;
@@ -23,16 +27,74 @@
 
 html,
 body {
-  background: #f6f3f9;
+  background: #f4f2f8;
   color: #1f1a2b;
 }
 
 button {
   cursor: pointer;
 }
+:focus-visible {
+  outline: 3px solid #23a596;
+  outline-offset: 2px;
+}
+.font-display {
+  font-weight: 600;
+}
 button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+/* The open page in the side menu: a folder tab, curved where it meets the page */
+.folder-tab {
+  position: relative;
+}
+.folder-tab::before,
+.folder-tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.folder-tab::before {
+  top: -16px;
+  background: radial-gradient(circle at 100% 0, transparent 15.5px, #f4f2f8 16px);
+}
+.folder-tab::after {
+  bottom: -16px;
+  background: radial-gradient(circle at 100% 100%, transparent 15.5px, #f4f2f8 16px);
+}
+
+/* Weekly arches fill up once on load, and move when the number changes */
+.arch-fill {
+  transition: height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: arch-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes arch-rise {
+  from {
+    height: 0;
+  }
+}
+.sheet-in {
+  animation: sheet-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+.dialog-in {
+  animation: dialog-in 0.18s ease-out;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 /* Data tables used across the dashboard */
@@ -45,24 +107,76 @@ button:disabled {
 .t th {
   text-align: start;
   font-weight: 700;
-  color: #6b6478;
+  color: #625b70;
   font-size: 13px;
-  padding: 10px 12px;
+  padding: 14px 16px 10px;
   border-bottom: 1px solid #dcd5e6;
   white-space: nowrap;
 }
 .t td {
-  padding: 10px 12px;
+  padding: 13px 16px;
   border-bottom: 1px solid #ece7f1;
   vertical-align: middle;
 }
 .t tr:last-child td {
   border-bottom: 0;
 }
-/* On phones the tables scroll sideways instead of squeezing the text */
+.t tbody tr {
+  transition: background-color 0.12s;
+}
+.t tbody tr:hover {
+  background: #faf8fc;
+}
+/* On small screens each row of a list (.t-cards) becomes a card with its labels.
+   Other tables scroll sideways. */
 @media (max-width: 1023px) {
-  .t {
-    min-width: 760px;
+  .t:not(.t-cards) {
+    min-width: 640px;
+  }
+  .t-cards,
+  .t-cards tbody,
+  .t-cards tr,
+  .t-cards td {
+    display: block;
+  }
+  .t-cards thead {
+    display: none;
+  }
+  .t-cards tr {
+    position: relative;
+    padding: 14px 16px;
+    border-bottom: 8px solid #f4f2f8;
+  }
+  .t-cards tr:last-child {
+    border-bottom: 0;
+  }
+  .t-cards td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 5px 0;
+    border: 0;
+    text-align: end;
+  }
+  .t-cards td::before {
+    content: attr(data-label);
+    color: #625b70;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .t-cards td.cell-main {
+    padding-bottom: 10px;
+    text-align: start;
+    justify-content: flex-start;
+  }
+  .t-cards td.cell-actions {
+    padding-top: 12px;
+    justify-content: stretch;
+  }
+  .t-cards td.cell-main::before,
+  .t-cards td.cell-actions::before {
+    display: none;
   }
 }
 .num {
@@ -81,8 +195,12 @@ button:disabled {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .toast-in {
+  .toast-in,
+  .arch-fill,
+  .sheet-in,
+  .dialog-in {
     animation: none;
+    transition: none;
   }
 }
 

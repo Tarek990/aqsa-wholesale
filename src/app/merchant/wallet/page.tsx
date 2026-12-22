@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArchCard } from "@/components/brand";
 import { BellLink, Box, Center, MobileHeader, Note } from "@/components/mobile";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp } from "@/lib/api-client";
@@ -29,16 +30,18 @@ export default function WalletPage() {
         {!data && !error && <DetailSkeleton />}
         {data && (
           <>
-            <div className="flex flex-col gap-1 rounded-3xl bg-brand p-4.5 text-white">
+            <ArchCard className="flex flex-col gap-1">
               <span className="text-sm opacity-85">{data.balance < 0 ? "ليك عند الشركة" : "الباقي عليك"}</span>
-              <strong className="text-3xl font-extrabold">{egp(Math.abs(data.balance))}</strong>
+              <strong className="text-4xl font-extrabold">{egp(Math.abs(data.balance))}</strong>
               {home?.creditLimit != null && (
-                <span className="text-xs opacity-80">
-                  أقصى مبلغ مسموح: {egp(home.creditLimit)}
-                  {home.openOrders > 0 ? ` · أوردرات لسه ما اتجهزتش: ${egp(home.openOrders)}` : ""} · المتاح ليك: {egp(home.available)}
-                </span>
+                <div className="mt-2 flex flex-col gap-0.5 text-[13px] text-white/85">
+                  <span>
+                    المتاح ليك: <b className="text-white">{egp(home.available)}</b> من {egp(home.creditLimit)}
+                  </span>
+                  {home.openOrders > 0 && <span>أوردرات لسه ما اتجهزتش: {egp(home.openOrders)}</span>}
+                </div>
               )}
-            </div>
+            </ArchCard>
             {data.balance > 0 && (
               <Link href="/merchant/pay" className="grid h-[52px] place-items-center rounded-2xl bg-brand-2 text-base font-bold text-white">
                 ادفع وارفع الوصل
@@ -66,8 +69,8 @@ export default function WalletPage() {
                     <strong className="text-sm">{m.label}</strong>
                     <span className="text-xs text-muted">
                       {dateAr(m.at)} · {note}
-                      {m.rejectReason ? ` (${m.rejectReason})` : ""}
                     </span>
+                    {m.rejectReason && <span className="mt-1 rounded-lg bg-red-50 px-2 py-1 text-[13px] font-bold text-red-700">سبب الرفض: {m.rejectReason}</span>}
                   </div>
                   <strong className={`text-[15px] whitespace-nowrap ${color}`}>
                     {isPay ? "+ " : "− "}

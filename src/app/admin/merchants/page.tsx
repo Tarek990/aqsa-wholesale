@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput, Select } from "@/components/ui";
+import { ArchAvatar } from "@/components/brand";
+import { Icon } from "@/components/icons";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { LoadError } from "@/components/states";
@@ -32,7 +34,7 @@ type Product = { id: string; name: string; size: string | null };
 
 export default function MerchantsPage() {
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<"" | "active" | "suspended">("");
   const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) }).toString();
   const { data, loading, error, reload } = useData<Merchant[]>(`/api/admin/merchants${qs ? `?${qs}` : ""}`);
 
@@ -64,15 +66,22 @@ export default function MerchantsPage() {
       <PageHead
         title="التجار"
         sub="الحسابات ونسب الخصم والحد الأقصى"
-        action={<Button onClick={() => setEditing("new")}>+ إضافة تاجر</Button>}
+        action={<Button onClick={() => setEditing("new")}><Icon name="plus" size={18} />
+            إضافة تاجر
+          </Button>}
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Input placeholder="بحث بالاسم أو الموبايل أو المحل" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-40">
-          <option value="">كل الحالات</option>
-          <option value="active">مفعّل</option>
-          <option value="suspended">موقوف</option>
-        </Select>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          label="حالة الحساب"
+          value={status}
+          onChange={setStatus}
+          options={[
+            ["", "الكل"],
+            ["active", "مفعّل"],
+            ["suspended", "موقوف"],
+          ]}
+        />
+        <SearchInput placeholder="الاسم أو الموبايل أو المحل" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Card className="overflow-x-auto">
         {loading && !data ? (
@@ -82,55 +91,57 @@ export default function MerchantsPage() {
         ) : !data?.length ? (
           <Empty>{q || status ? "مفيش نتايج." : "لسه مفيش تجار. دوس «إضافة تاجر» عشان تضيف أول واحد."}</Empty>
         ) : (
-          <table className="t">
+          <table className="t t-cards">
             <thead>
               <tr>
-                <th style={{ width: "22%" }}>التاجر</th>
-                <th>الموبايل</th>
+                <th style={{ width: "30%" }}>التاجر</th>
                 <th>الخصم</th>
                 <th>أقصى مبلغ عليه</th>
                 <th>عليه</th>
                 <th>الحالة</th>
-                <th style={{ width: "28%" }}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {data.map((m) => (
                 <tr key={m.id}>
-                  <td>
-                    <div className="font-bold">{m.name}</div>
-                    {m.shopName && <div className="text-xs text-muted">{m.shopName}</div>}
+                  <td className="cell-main">
+                    <div className="flex items-center gap-3">
+                      <ArchAvatar name={m.name} off={!m.active} />
+                      <div>
+                        <div className="text-[15px] font-bold">{m.name}</div>
+                        <div className="text-[13px] text-muted">
+                          <bdi>{m.phone}</bdi>
+                          {m.shopName ? `، ${m.shopName}` : ""}
+                        </div>
+                      </div>
+                    </div>
                   </td>
-                  <td className="num" dir="ltr" style={{ textAlign: "right" }}>
-                    {m.phone}
+                  <td data-label="الخصم">
+                    <div>
+                      <Chip tone={m.discountPct > 0 ? "discount" : "muted"}>{m.discountPct}%</Chip>
+                      {m.specialDiscountCount > 0 && <div className="mt-1 text-xs text-red-600">+ {m.specialDiscountCount} خصم خاص</div>}
+                    </div>
                   </td>
-                  <td>
-                    <Chip tone={m.discountPct > 0 ? "discount" : "muted"}>{m.discountPct}%</Chip>
-                    {m.specialDiscountCount > 0 && <div className="mt-1 text-xs text-red-600">+ {m.specialDiscountCount} خصم خاص</div>}
-                  </td>
-                  <td className="num">{m.creditLimit == null ? <span className="text-muted">من غير حد</span> : egp(m.creditLimit)}</td>
-                  <td className={`num font-bold ${m.balance > 0 ? "text-bad" : "text-ok"}`}>{egp(m.balance)}</td>
-                  <td>{m.active ? <Chip tone="ok">مفعّل</Chip> : <Chip tone="muted">موقوف</Chip>}</td>
-                  <td>
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Button size="sm" disabled={busyId === m.id} onClick={() => open(m, setEditing)}>
+                  <td data-label="أقصى مبلغ عليه" className="num">{m.creditLimit == null ? <span className="text-muted">من غير حد</span> : egp(m.creditLimit)}</td>
+                  <td data-label="عليه" className={`num text-[15px] font-extrabold ${m.balance > 0 ? "text-bad" : "text-ok"}`}>{egp(m.balance)}</td>
+                  <td data-label="الحالة">{m.active ? <Chip tone="ok">مفعّل</Chip> : <Chip tone="muted">موقوف</Chip>}</td>
+                  <td className="cell-actions">
+                    <div className="flex w-full justify-end gap-2">
+                      <Button size="sm" kind="soft" className="max-lg:flex-1" disabled={busyId === m.id} onClick={() => open(m, setEditing)}>
                         {busyId === m.id ? "لحظة…" : "تعديل"}
                       </Button>
-                      <Button size="sm" kind="ghost" disabled={busyId === m.id} onClick={() => open(m, (d) => setAction({ kind: "password", m: d }))}>
-                        باسورد
-                      </Button>
-                      {m.active ? (
-                        <Button size="sm" kind="ghost" disabled={busyId === m.id} onClick={() => open(m, (d) => setAction({ kind: "suspend", m: d }))}>
-                          إيقاف
-                        </Button>
-                      ) : (
-                        <Button size="sm" kind="soft" disabled={busyId === m.id} onClick={() => activate(m)}>
-                          تفعيل
-                        </Button>
-                      )}
-                      <Button size="sm" kind="ghost" className="!text-bad" disabled={busyId === m.id} onClick={() => open(m, (d) => setAction({ kind: "delete", m: d }))}>
-                        حذف
-                      </Button>
+                      <RowMenu
+                        label={`خيارات ${m.name}`}
+                        disabled={busyId === m.id}
+                        items={[
+                          { label: "تغيير الباسورد", icon: "key", onClick: () => open(m, (d) => setAction({ kind: "password", m: d })) },
+                          m.active
+                            ? { label: "إيقاف الحساب", icon: "pause", onClick: () => open(m, (d) => setAction({ kind: "suspend", m: d })) }
+                            : { label: "تفعيل الحساب", icon: "check", onClick: () => activate(m) },
+                          { label: "حذف التاجر", icon: "trash", danger: true, onClick: () => open(m, (d) => setAction({ kind: "delete", m: d })) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>

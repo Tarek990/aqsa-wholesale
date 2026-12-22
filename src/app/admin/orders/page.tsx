@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
+import { useSearchParams } from "next/navigation";
+import { Fragment, Suspense, useState } from "react";
+import { ArchAvatar } from "@/components/brand";
+import { Icon } from "@/components/icons";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, SearchInput, Tabs } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp, num } from "@/lib/api-client";
 import { LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
@@ -48,38 +51,50 @@ const ST: Record<Row["status"], [string, "brand" | "warn" | "ok" | "muted"]> = {
 };
 const UNIT = { piece: "قطعة", pack: "باكو", carton: "كرتونة" };
 
+type Filter = "" | Row["status"];
+const FILTERS: [Filter, string][] = [
+  ["", "الكل"],
+  ["new", "جديد"],
+  ["preparing", "بيتجهز"],
+  ["prepared", "اتجهز"],
+  ["cancelled", "ملغي"],
+];
+
 export default function OrdersPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Orders />
+    </Suspense>
+  );
+}
+
+// ?status= and ?open= come from the links on the home page.
+function Orders() {
+  const params = useSearchParams();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<Filter>(() => FILTERS.find(([k]) => k === params.get("status"))?.[0] ?? "");
   const qs = new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(status ? { status } : {}) }).toString();
   const { data, error, loading, switching, reload } = useData<Row[]>(`/api/admin/orders${qs ? `?${qs}` : ""}`);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() => params.get("open"));
 
   return (
     <>
       <PageHead title="الأوردرات" sub="كل أوردرات التجار وحالتها. تقدر تلغي أوردر لسه ما اتجهزش، أو تعدّل أوردر اتجهز." />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Input placeholder="بحث برقم الأوردر أو اسم التاجر" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-40">
-          <option value="">كل الحالات</option>
-          <option value="new">جديد</option>
-          <option value="preparing">بيتجهز</option>
-          <option value="prepared">اتجهز</option>
-          <option value="cancelled">ملغي</option>
-        </Select>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs label="حالة الأوردر" value={status} onChange={setStatus} options={FILTERS} />
+        <SearchInput placeholder="رقم الأوردر أو اسم التاجر" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {error && !switching && <LoadError message={error} onRetry={reload} busy={loading} />}
       <Card className="overflow-x-auto">
         {error && !data ? null : !data ? (
           <Loading />
         ) : !data.length ? (
-          <Empty>مفيش أوردرات.</Empty>
+          <Empty>{q || status ? "مفيش أوردرات بالاختيار ده." : "لسه مفيش أوردرات. أول ما تاجر يطلب هتلاقي الأوردر هنا."}</Empty>
         ) : (
-          <table className="t">
+          <table className="t t-cards">
             <thead>
               <tr>
-                <th>رقم</th>
-                <th>التاجر</th>
+                <th>الأوردر</th>
                 <th>التاريخ</th>
                 <th>أصناف</th>
                 <th>القيمة</th>
@@ -89,23 +104,32 @@ export default function OrdersPage() {
             </thead>
             <tbody>
               {data.map((o) => (
-                <tr key={o.id}>
-                  <td className="font-bold">#{num(o.number)}</td>
-                  <td>
-                    <div className="font-bold">{o.merchantName}</div>
-                    {o.shopName && <div className="text-xs text-muted">{o.shopName}</div>}
+                <tr key={o.id} onClick={() => setOpen(o.id)} className="cursor-pointer">
+                  <td className="cell-main">
+                    <div className="flex items-center gap-3">
+                      <ArchAvatar name={o.merchantName} />
+                      <div>
+                        <div className="text-[15px] font-bold">{o.merchantName}</div>
+                        <div className="text-[13px] text-muted">
+                          #{num(o.number)}
+                          {o.shopName ? `، ${o.shopName}` : ""}
+                        </div>
+                      </div>
+                    </div>
                   </td>
-                  <td>{dateAr(o.createdAt)}</td>
-                  <td>{num(o.lineCount)}</td>
-                  <td>
-                    {o.status === "prepared" ? egp(o.finalTotal) : egp(o.estimatedTotal)}
-                    {o.status !== "prepared" && o.status !== "cancelled" && <div className="text-xs text-muted">تقريبي</div>}
+                  <td data-label="التاريخ">{dateAr(o.createdAt)}</td>
+                  <td data-label="أصناف">{num(o.lineCount)}</td>
+                  <td data-label="القيمة">
+                    <div>
+                      <span className="num text-[15px] font-extrabold">{o.status === "prepared" ? egp(o.finalTotal) : egp(o.estimatedTotal)}</span>
+                      {o.status !== "prepared" && o.status !== "cancelled" && <div className="text-xs text-muted">تقريبي</div>}
+                    </div>
                   </td>
-                  <td>
+                  <td data-label="الحالة">
                     <Chip tone={ST[o.status][1]}>{ST[o.status][0]}</Chip>
                   </td>
-                  <td>
-                    <Button size="sm" kind="ghost" onClick={() => setOpen(o.id)}>
+                  <td className="cell-actions lg:text-end">
+                    <Button size="sm" kind="ghost" className="max-lg:w-full" onClick={() => setOpen(o.id)}>
                       التفاصيل
                     </Button>
                   </td>
@@ -161,15 +185,17 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
         />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-            <span>
-              <b>{o.merchantName}</b>
-              {o.shopName ? ` · ${o.shopName}` : ""}
-            </span>
-            <span className="text-muted">{dateAr(o.createdAt)}</span>
-            <Chip tone={ST[o.status][1]}>{ST[o.status][0]}</Chip>
-            {o.preparedByName && <span className="text-muted">جهّزه: {o.preparedByName}</span>}
+          <div className="flex items-center gap-3">
+            <ArchAvatar name={o.merchantName} />
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{o.shopName ? `${o.merchantName}، ${o.shopName}` : o.merchantName}</div>
+              <div className="text-sm text-muted">
+                {dateAr(o.createdAt)}
+                {o.preparedByName && `، جهّزه ${o.preparedByName}`}
+              </div>
+            </div>
           </div>
+          {o.status !== "cancelled" && <Steps status={o.status} />}
           {o.notes && <Alert tone="warn">ملاحظة التاجر: {o.notes}</Alert>}
           {o.status === "cancelled" && <Alert>اتلغى{o.cancelReason ? `: ${o.cancelReason}` : ""}</Alert>}
           {o.correctedAt && (
@@ -209,32 +235,33 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap gap-6 rounded-xl bg-soft p-4 text-sm">
+          <div className="flex flex-wrap items-end gap-x-8 gap-y-3 rounded-2xl bg-soft p-4 text-sm [&_b]:block [&_b]:text-xl">
             {o.status === "prepared" ? (
               <>
                 {o.extraDiscount > 0 && (
                   <span className="text-red-600">
-                    خصم إضافي: <b>− {egp(o.extraDiscount)}</b>
+                    خصم إضافي <b>− {egp(o.extraDiscount)}</b>
                   </span>
                 )}
                 <span>
-                  القيمة النهائية: <b>{egp(o.finalTotal)}</b>
+                  القيمة النهائية <b>{egp(o.finalTotal)}</b>
                 </span>
                 <span>
-                  اتدفع منها: <b className="text-ok">{egp(o.paid)}</b>
+                  اتدفع منها <b className="text-ok">{egp(o.paid)}</b>
                 </span>
                 <span>
-                  الباقي: <b className="text-bad">{egp(o.remaining)}</b>
+                  الباقي <b className="text-bad">{egp(o.remaining)}</b>
                 </span>
               </>
             ) : (
               <span>
-                الاجمالى  : <b>{egp(o.estimatedTotal)}</b>
+                الإجمالي التقريبي <b>{egp(o.estimatedTotal)}</b>
               </span>
             )}
           </div>
           {o.invoiceImageUrl && (
-            <a href={o.invoiceImageUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-brand underline">
+            <a href={o.invoiceImageUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-brand-2 underline">
+              <Icon name="eye" size={18} />
               صورة الفاتورة اللي أمين المخزن رفعها
             </a>
           )}
@@ -272,6 +299,25 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
         onCancel={() => setCancel(false)}
       />
     </Modal>
+  );
+}
+
+// Where the order is now.
+function Steps({ status }: { status: "new" | "preparing" | "prepared" }) {
+  const all = ["new", "preparing", "prepared"] as const;
+  const at = all.indexOf(status);
+  return (
+    <ol className="flex items-center gap-2 text-sm font-bold" aria-label="مرحلة الأوردر">
+      {all.map((s, i) => (
+        <Fragment key={s}>
+          {i > 0 && <li aria-hidden="true" className={`h-1 flex-1 rounded-full ${i <= at ? "bg-teal" : "bg-soft-2"}`} />}
+          <li aria-current={i === at ? "step" : undefined} className={`flex items-center gap-2 ${i <= at ? "text-teal" : "text-muted"}`}>
+            <span className={`grid size-7 place-items-center rounded-full ${i <= at ? "bg-teal text-white" : "border-2 border-line bg-white"}`}>{i <= at && <Icon name="check" size={16} />}</span>
+            {ST[s][0]}
+          </li>
+        </Fragment>
+      ))}
+    </ol>
   );
 }
 

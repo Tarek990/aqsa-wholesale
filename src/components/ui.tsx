@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Icon, type IconName } from "./icons";
 import { RowsSkeleton } from "./states";
 
 type BtnKind = "primary" | "ghost" | "danger" | "soft";
@@ -22,12 +23,12 @@ export function Button({
 }) {
   const s =
     size === "sm"
-      ? "h-8 px-3 text-[13px] rounded-lg"
-      : "h-10 px-4 text-sm rounded-xl";
+      ? "h-9 px-3.5 text-[13px] rounded-lg"
+      : "h-11 px-5 text-[15px] rounded-xl";
   return (
     <button
       {...p}
-      className={`${btn[kind]} ${s} font-bold whitespace-nowrap transition ${className}`}
+      className={`${btn[kind]} ${s} inline-flex items-center justify-center gap-1.5 font-bold whitespace-nowrap transition ${className}`}
     />
   );
 }
@@ -56,7 +57,7 @@ export function Field({
 }
 
 export const inputCls =
-  "h-10 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-brand-2 focus:ring-2 focus:ring-brand-2/15";
+  "h-11 w-full rounded-xl border border-[#cfc5dc] bg-white px-3 text-[15px] outline-none hover:border-[#b3a5c6] focus:border-brand-2 focus:ring-3 focus:ring-brand-2/20";
 
 export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={`${inputCls} ${p.className ?? ""}`} />;
@@ -100,6 +101,100 @@ export function PasswordInput({
         className={`${inputCls} text-left ${className}`}
       />
     </div>
+  );
+}
+
+export function SearchInput({ className = "", ...p }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className={`relative w-full sm:max-w-xs ${className}`}>
+      <Icon name="search" size={19} className="pointer-events-none absolute top-3 right-3 text-muted" />
+      <input {...p} type="search" aria-label={p.placeholder} className={`${inputCls} pr-10`} />
+    </div>
+  );
+}
+
+// Filters where every choice is visible and one tap away.
+export function Tabs<K extends string>({ value, onChange, options, label }: { value: K; onChange: (k: K) => void; options: [K, string][]; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="no-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#e7e1ef] p-1">
+      {options.map(([k, text]) => (
+        <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={value === k} className={`h-9 shrink-0 rounded-lg px-3.5 text-sm font-bold transition-colors ${value === k ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"}`}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export type MenuItem = { label: string; icon: IconName; danger?: boolean; onClick: () => void };
+
+// The less common actions of a row, behind one button.
+export function RowMenu({ label, items, disabled }: { label: string; items: MenuItem[]; disabled?: boolean }) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const W = 190;
+
+  useEffect(() => {
+    if (!pos) return;
+    box.current?.querySelector("button")?.focus();
+    const close = () => setPos(null);
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node) && close();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        close();
+        btn.current?.focus();
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const all = [...(box.current?.querySelectorAll("button") ?? [])];
+      const i = all.indexOf(document.activeElement as HTMLButtonElement);
+      all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+
+  function toggle() {
+    if (pos) return setPos(null);
+    const r = btn.current!.getBoundingClientRect();
+    const h = items.length * 44 + 12;
+    setPos({ top: r.bottom + 6 + h > window.innerHeight ? r.top - h - 6 : r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - W - 8)) });
+  }
+
+  return (
+    <>
+      <button ref={btn} type="button" onClick={toggle} disabled={disabled} aria-label={label} aria-haspopup="menu" aria-expanded={!!pos} className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-white text-ink hover:bg-soft">
+        <Icon name="dots" />
+      </button>
+      {pos && (
+        <div ref={box} role="menu" aria-label={label} style={{ top: pos.top, left: pos.left, width: W }} className="fixed z-40 rounded-xl border border-line bg-white p-1.5 text-right shadow-xl">
+          {items.map((i) => (
+            <button
+              key={i.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setPos(null);
+                i.onClick();
+              }}
+              className={`flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-bold ${i.danger ? "text-red-700 hover:bg-red-50" : "text-ink hover:bg-soft"}`}
+            >
+              <Icon name={i.icon} size={18} />
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -155,10 +250,10 @@ export function PageHead({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-extrabold text-ink">{title}</h1>
-        {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
+        <h1 className="text-[28px] leading-tight font-extrabold text-ink sm:text-[34px]">{title}</h1>
+        {sub && <p className="mt-1.5 max-w-[65ch] text-[15px] text-muted">{sub}</p>}
       </div>
       {action}
     </div>
@@ -187,27 +282,27 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 pt-[6vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-night/55 p-3 pt-[4vh] sm:p-4 sm:pt-[6vh]"
       onMouseDown={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${wide ? "max-w-3xl" : "max-w-lg"} rounded-2xl bg-white shadow-xl`}
+        className={`w-full ${wide ? "max-w-3xl" : "max-w-lg"} dialog-in rounded-3xl bg-white shadow-2xl`}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-soft-2 px-5 py-4">
-          <h2 className="text-lg font-extrabold text-ink">{title}</h2>
+        <div className="flex items-center justify-between border-b border-soft-2 px-5 py-4 sm:px-6">
+          <h2 className="text-xl font-extrabold text-ink">{title}</h2>
           <button
             onClick={onClose}
             aria-label="قفل"
-            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-soft"
+            className="grid size-11 place-items-center rounded-xl bg-soft text-ink hover:bg-soft-2"
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-5 sm:p-6">{children}</div>
       </div>
     </div>
   );
@@ -236,7 +331,10 @@ export function Alert({
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="px-6 py-14 text-center text-sm text-muted">{children}</div>
+    <div className="flex flex-col items-center gap-3 px-6 py-14 text-center text-[15px] text-muted">
+      <span className="block h-14 w-10 rounded-t-full border-2 border-dashed border-[#c9bcd9]" aria-hidden="true" />
+      <p>{children}</p>
+    </div>
   );
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
 import { api, ApiClientError, egp, uploadImage } from "@/lib/api-client";
 import { compressImage } from "@/lib/image";
 import { LoadError } from "@/components/states";
@@ -79,10 +80,12 @@ export default function ProductsPage() {
         action={
           <div className="flex gap-2">
             <Button kind="ghost" onClick={() => setShowCats(true)}>
+              <Icon name="tag" size={18} />
               الأقسام
             </Button>
             <Button onClick={() => setForm("new")} disabled={!!noCats} title={noCats ? "ضيف قسم الأول" : undefined}>
-              + إضافة منتج
+              <Icon name="plus" size={18} />
+              إضافة منتج
             </Button>
           </div>
         }
@@ -97,16 +100,9 @@ export default function ProductsPage() {
           </Alert>
         </div>
       )}
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Input placeholder="بحث باسم المنتج" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} className="max-w-48">
-          <option value="">كل الأقسام</option>
-          {cats.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs label="القسم" value={cat} onChange={setCat} options={[["", "كل الأقسام"], ...(cats.data ?? []).map((c): [string, string] => [c.id, c.name])]} />
+        <SearchInput placeholder="اسم المنتج" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Card className="overflow-x-auto">
         {products.loading && !products.data ? (
@@ -116,57 +112,69 @@ export default function ProductsPage() {
         ) : !products.data?.length ? (
           <Empty>{q || cat ? "مفيش نتايج." : "لسه مفيش منتجات."}</Empty>
         ) : (
-          <table className="t">
+          <table className="t t-cards">
             <thead>
               <tr>
-                <th style={{ width: "24%" }}>المنتج</th>
-                <th>القسم</th>
+                <th style={{ width: "32%" }}>المنتج</th>
                 <th>القطعة</th>
                 <th>الباكو</th>
                 <th>الكرتونة</th>
                 <th>أقل / أقصى طلب</th>
                 <th>الحالة</th>
-                <th style={{ width: "20%" }}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {products.data.map((p) => (
                 <tr key={p.id}>
-                  <td>
-                    <div className="flex items-center gap-2.5">
+                  <td className="cell-main">
+                    <div className="flex items-center gap-3">
                       {p.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={p.imageUrl} alt="" className="size-10 shrink-0 rounded-lg border border-line object-cover" />
+                        <img src={p.imageUrl} alt="" className="size-14 shrink-0 rounded-xl border border-line object-cover" />
                       ) : (
-                        <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-dashed border-line text-[10px] text-muted">مفيش صورة</div>
+                        <div title="مفيش صورة" className="grid size-14 shrink-0 place-items-center rounded-xl bg-soft-2 text-brand-2">
+                          <Icon name="products" size={26} />
+                        </div>
                       )}
-                      <div className="font-bold">{p.name}</div>
-                    </div>
-                    <div className="text-xs text-muted">
-                      {p.size ? `${p.size} · ` : ""}
-                      الباكو {p.piecesPerPack} قطعة · الكرتونة {p.packsPerCarton} باكو
+                      <div>
+                        <div className="text-[15px] font-bold">{p.name}</div>
+                        <div className="text-[13px] text-muted">{p.size ? `${p.categoryName}، ${p.size}` : p.categoryName}</div>
+                        <div className="text-xs text-muted">
+                          الباكو {p.piecesPerPack} قطعة، الكرتونة {p.packsPerCarton} باكو
+                        </div>
+                      </div>
                     </div>
                   </td>
-                  <td>{p.categoryName}</td>
-                  <td className="num">{egp(p.piecePrice)}</td>
-                  <td className="num">{egp(p.packPrice)}</td>
-                  <td className="num">{egp(p.cartonPrice)}</td>
-                  <td className="num">
-                    {p.minPacks} باكو
-                    <div className="text-xs text-muted">{p.maxPacks != null ? `أقصى ${p.maxPacks} باكو` : "من غير حد أقصى"}</div>
+                  <td data-label="القطعة" className="num">
+                    {egp(p.piecePrice)}
                   </td>
-                  <td>{p.visible ? <Chip tone="ok">ظاهر</Chip> : <Chip tone="muted">مخفي</Chip>}</td>
-                  <td>
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Button size="sm" onClick={() => setForm(p)}>
+                  <td data-label="الباكو" className="num font-bold">
+                    {egp(p.packPrice)}
+                  </td>
+                  <td data-label="الكرتونة" className="num">
+                    {egp(p.cartonPrice)}
+                  </td>
+                  <td data-label="أقل / أقصى طلب" className="num">
+                    <div>
+                      {p.minPacks} باكو
+                      <div className="text-xs text-muted">{p.maxPacks != null ? `أقصى ${p.maxPacks} باكو` : "من غير حد أقصى"}</div>
+                    </div>
+                  </td>
+                  <td data-label="الحالة">{p.visible ? <Chip tone="ok">ظاهر</Chip> : <Chip tone="muted">مخفي</Chip>}</td>
+                  <td className="cell-actions">
+                    <div className="flex w-full justify-end gap-2">
+                      <Button size="sm" kind="soft" className="max-lg:flex-1" disabled={busyId === p.id} onClick={() => setForm(p)}>
                         تعديل
                       </Button>
-                      <Button size="sm" kind="ghost" disabled={busyId === p.id} onClick={() => toggle(p)}>
-                        {p.visible ? "إخفاء" : "إظهار"}
-                      </Button>
-                      <Button size="sm" kind="ghost" className="!text-bad" onClick={() => setDel(p)}>
-                        حذف
-                      </Button>
+                      <RowMenu
+                        label={`خيارات ${p.name}`}
+                        disabled={busyId === p.id}
+                        items={[
+                          { label: p.visible ? "إخفاء من التجار" : "إظهار للتجار", icon: "eye", onClick: () => toggle(p) },
+                          { label: "حذف المنتج", icon: "trash", danger: true, onClick: () => setDel(p) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>

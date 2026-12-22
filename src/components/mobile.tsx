@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiClientError, uploadImage } from "@/lib/api-client";
 import { compressImage } from "@/lib/image";
+import { Logo } from "./brand";
 
 export type Theme = "brand" | "teal";
 const T = {
@@ -42,11 +43,10 @@ export function MobileHeader({
           </svg>
         </button>
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src="/logo.jpg" alt="الأقصى" className="size-10 shrink-0 rounded-xl" />
+        <Logo size={44} />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <strong className="truncate text-[17px] font-extrabold">{title}</strong>
+        <strong className="truncate text-lg leading-tight font-extrabold">{title}</strong>
         {sub && <span className="truncate text-xs text-muted">{sub}</span>}
       </div>
       {right}
@@ -82,11 +82,13 @@ export function BottomNav({ tabs, t = "brand" }: { tabs: Tab[]; t?: Theme }) {
           key={tab.href}
           href={tab.href}
           aria-current={tab.active ? "page" : undefined}
-          className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-xs font-bold ${tab.active ? theme(t).text : "text-[#8a8396]"}`}
+          className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-xs font-bold ${tab.active ? theme(t).text : "text-[#6f687d]"}`}
         >
+          <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors ${tab.active ? theme(t).soft : ""}`}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={tab.icon} />
           </svg>
+          </span>
           {tab.label}
           {!!tab.badge && (
             <span className="absolute top-0.5 right-1/2 -mr-6 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#d9a520] px-1 text-[11px] text-[#2b1e00]">
@@ -212,11 +214,11 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()} className="pb-safe max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white px-4 pt-3">
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-night/55" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()} className="sheet-in pb-safe max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white px-4 pt-3">
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line" />
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold">{title}</h2>
+          <h2 className="text-xl font-extrabold">{title}</h2>
           <button onClick={onClose} aria-label="قفل" className="grid size-11 shrink-0 place-items-center rounded-xl bg-soft text-ink hover:bg-soft-2">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />

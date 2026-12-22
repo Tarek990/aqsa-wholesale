@@ -41,7 +41,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
   return (
     <>
       <PageHead title="الإعدادات" sub="بيانات الشركة اللي بتظهر للتجار وقت الدفع" />
-      <Card className="max-w-xl p-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,20rem)]">
+      <Card className="p-6">
         <form onSubmit={save} className="flex flex-col gap-4">
           <Field label="اسم الشركة" error={fields.companyName}>
             <Input value={f.companyName} onChange={set("companyName")} required />
@@ -63,6 +64,23 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </div>
         </form>
       </Card>
+      <section aria-label="اللي التاجر بيشوفه">
+        <h2 className="mb-2 text-sm font-bold text-muted">كده بتظهر للتاجر في صفحة الدفع</h2>
+        <div className="flex flex-col gap-1.5 rounded-2xl border border-line bg-white p-4 text-[15px]">
+          <strong>حوّل على</strong>
+          {(
+            [
+              ["إنستاباي", f.instapayNumber],
+              ["محفظة كاش", f.walletNumber],
+            ] as const
+          ).map(([label, v]) => (
+            <span key={label} className="text-muted">
+              {label}: {v ? <bdi className="font-bold text-ink">{v}</bdi> : <b className="text-ink">لسه الشركة ما حطّتش الرقم</b>}
+            </span>
+          ))}
+        </div>
+      </section>
+      </div>
     </>
   );
 }

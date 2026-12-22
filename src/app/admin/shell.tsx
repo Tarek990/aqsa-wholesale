@@ -3,23 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Logo } from "@/components/brand";
+import { Icon, type IconName } from "@/components/icons";
 import { LogoutButton } from "@/components/logout-button";
 import { api } from "@/lib/api-client";
 
 type Me = { id: string; role: string; name: string; phone: string };
+type Waiting = { newOrders: number; pendingPayments: number };
 
-const AdminCtx = createContext<{ refresh: () => void }>({ refresh: () => {} });
+const AdminCtx = createContext<{ me: Me | null; refresh: () => void }>({ me: null, refresh: () => {} });
 export const useAdmin = () => useContext(AdminCtx);
 
-const NAV = [
-  { href: "/admin", label: "الرئيسية", icon: "⌂" },
-  { href: "/admin/notifications", label: "الإشعارات", icon: "◔" },
-  { href: "/admin/orders", label: "الأوردرات", icon: "▤" },
-  { href: "/admin/payments", label: "المدفوعات", icon: "◫" },
-  { href: "/admin/merchants", label: "التجار", icon: "◉" },
-  { href: "/admin/products", label: "المنتجات", icon: "◈" },
-  { href: "/admin/staff", label: "أمناء المخزن", icon: "▦" },
-  { href: "/admin/settings", label: "الإعدادات", icon: "⚙" },
+const NAV: { href: string; label: string; icon: IconName }[] = [
+  { href: "/admin", label: "الرئيسية", icon: "home" },
+  { href: "/admin/orders", label: "الأوردرات", icon: "orders" },
+  { href: "/admin/payments", label: "المدفوعات", icon: "payments" },
+  { href: "/admin/merchants", label: "التجار", icon: "merchants" },
+  { href: "/admin/products", label: "المنتجات", icon: "products" },
+  { href: "/admin/staff", label: "أمناء المخزن", icon: "staff" },
+  { href: "/admin/notifications", label: "الإشعارات", icon: "bell" },
+  { href: "/admin/settings", label: "الإعدادات", icon: "settings" },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -45,11 +48,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
-  // Unread notifications: checked on every page change and once a minute.
+  // What is waiting for the admin: checked on every page change and once a minute.
   const [unread, setUnread] = useState(0);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const refresh = useCallback(() => {
     api<{ unread: number }>("GET", "/api/notifications")
       .then((n) => setUnread(n.unread))
+      .catch(() => {});
+    api<Waiting>("GET", "/api/admin/overview")
+      .then(setWaiting)
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -57,7 +64,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     const t = setInterval(refresh, 60000);
     return () => clearInterval(t);
   }, [refresh, path]);
-  const ctx = useMemo(() => ({ refresh }), [refresh]);
+  const ctx = useMemo(() => ({ me, refresh }), [me, refresh]);
 
   if (denied)
     return (
@@ -70,61 +77,75 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </div>
     );
 
+  const isActive = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
+  const badge: Record<string, number> = {
+    "/admin/orders": waiting?.newOrders ?? 0,
+    "/admin/payments": waiting?.pendingPayments ?? 0,
+    "/admin/notifications": unread,
+  };
+
   return (
     <div className="min-h-screen lg:flex">
-      <header className="sticky top-0 z-30 flex items-center gap-3 bg-[#2a1240] px-4 py-2.5 text-white lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-3 bg-night px-4 py-2.5 text-white lg:hidden">
         <button onClick={() => setMenu(true)} aria-label="افتح القايمة" aria-expanded={menu} className="grid size-11 place-items-center rounded-xl bg-white/10">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16" />
-          </svg>
+          <Icon name="menu" size={22} />
         </button>
-        <strong className="text-base">{NAV.find((n) => (n.href === "/admin" ? path === "/admin" : path.startsWith(n.href)))?.label}</strong>
+        <Logo size={40} />
+        <strong className="flex-1 font-display text-2xl">الأقصى</strong>
+        <Link href="/admin/notifications" aria-label={unread ? `الإشعارات، ${unread} جديد` : "الإشعارات"} className="relative grid size-11 place-items-center rounded-xl bg-white/10">
+          <Icon name="bell" size={22} />
+          {unread > 0 && <span className="absolute top-2 left-2 size-2.5 rounded-full bg-stone ring-2 ring-night" />}
+        </Link>
       </header>
-      {menu && <div className="fixed inset-0 z-40 bg-ink/50 lg:hidden" onClick={() => setMenu(false)} />}
+      {menu && <div className="fixed inset-0 z-40 bg-night/60 lg:hidden" onClick={() => setMenu(false)} />}
       <aside
-        className={`fixed inset-y-0 right-0 z-50 w-64 flex-col overflow-y-auto bg-[#2a1240] p-4 text-white lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen lg:w-60 lg:shrink-0 ${menu ? "flex" : "hidden"}`}
+        className={`fixed inset-y-0 right-0 z-50 w-68 flex-col overflow-y-auto bg-night py-5 text-white lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen lg:w-62 lg:shrink-0 ${menu ? "flex" : "hidden"}`}
       >
-        <div className="mb-6 flex items-center gap-3 px-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.jpg" alt="" className="size-10 rounded-xl" />
+        <div className="mb-7 flex items-center gap-3 px-5">
+          <Logo size={52} />
           <div>
-            <div className="font-extrabold">الأقصى</div>
-            <div className="text-xs text-white/60">لوحة تحكم الجملة</div>
+            <div className="font-display text-2xl leading-tight">الأقصى</div>
+            <div className="text-[13px] text-white/70">لوحة تحكم الجملة</div>
           </div>
-          <button onClick={() => setMenu(false)} aria-label="اقفل القايمة" className="ms-auto grid size-11 place-items-center rounded-xl bg-white/10 text-lg lg:hidden">
-            ✕
+          <button onClick={() => setMenu(false)} aria-label="اقفل القايمة" className="ms-auto grid size-11 place-items-center rounded-xl bg-white/10 lg:hidden">
+            <Icon name="close" />
           </button>
         </div>
-        <nav className="flex flex-col gap-1">
+        {/* The open page is a folder tab that joins the page itself. */}
+        <nav className="flex flex-col gap-0.5 ps-3">
           {NAV.map((n) => {
-            const active = n.href === "/admin" ? path === "/admin" : path.startsWith(n.href);
+            const active = isActive(n.href);
+            const count = badge[n.href] ?? 0;
             return (
               <Link
                 key={n.href}
                 href={n.href}
                 onClick={() => setMenu(false)}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition ${
-                  active ? "bg-brand-2 text-white" : "text-white/75 hover:bg-white/10"
-                }`}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-12 items-center gap-3 rounded-s-2xl px-3.5 text-[15px] font-bold transition-colors ${active ? "folder-tab bg-paper text-brand" : "text-white/80 hover:bg-white/10 hover:text-white"}`}
               >
-                <span className="w-4 text-center opacity-80">{n.icon}</span>
+                <Icon name={n.icon} size={21} />
                 {n.label}
-                {n.href === "/admin/notifications" && unread > 0 && (
-                  <span dir="ltr" className="ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-[#d9a520] px-1.5 text-[11px] font-extrabold text-[#2b1e00]">{unread > 99 ? "99+" : unread}</span>
+                {count > 0 && (
+                  <span dir="ltr" className="ms-auto grid h-6 min-w-6 place-items-center rounded-full bg-stone px-1.5 text-xs font-extrabold text-[#2b1e00]">
+                    {count > 99 ? "99+" : count}
+                  </span>
                 )}
               </Link>
             );
           })}
         </nav>
-        <div className="mt-auto rounded-xl bg-white/10 p-3 text-xs">
-          <div className="font-bold">{me?.name ?? "…"}</div>
-          <div className="mt-0.5 text-white/60" dir="ltr">
-            {me?.phone}
+        <div className="mt-auto px-4 pt-6">
+          <div className="mb-3 px-1">
+            <div className="font-bold">{me?.name ?? "…"}</div>
+            <div className="text-right text-[13px] text-white/70" dir="ltr">
+              {me?.phone}
+            </div>
           </div>
-          <LogoutButton className="mt-3 h-10 text-sm" />
+          <LogoutButton className="h-11 text-[15px]" />
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+      <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 p-4 sm:p-6 lg:px-9 lg:py-8">
         <AdminCtx.Provider value={ctx}>{children}</AdminCtx.Provider>
       </main>
     </div>

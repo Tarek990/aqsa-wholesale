@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArchCard } from "@/components/brand";
 import { BellLink, Box, MobileHeader } from "@/components/mobile";
 import { LogoutButton } from "@/components/logout-button";
 import { DetailSkeleton, LoadError } from "@/components/states";
@@ -31,13 +32,13 @@ export default function ProfilePage() {
         {!home && (homeError ? <LoadError message={homeError} onRetry={reloadHome} /> : <DetailSkeleton />)}
         {home && (
           <>
-            <div className="flex items-center gap-3 rounded-3xl bg-brand p-4.5 text-white">
-              <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15 text-2xl font-extrabold">{home.name.trim().charAt(0)}</div>
+            <ArchCard className="flex items-center gap-3.5">
+              <div className="grid h-16 w-13 shrink-0 place-items-center rounded-t-full rounded-b-lg bg-stone pt-2 text-2xl font-extrabold text-night">{home.name.trim().charAt(0)}</div>
               <div className="flex flex-col">
                 <strong className="text-lg">{home.name}</strong>
                 {home.shopName && <span className="text-sm opacity-85">{home.shopName}</span>}
               </div>
-            </div>
+            </ArchCard>
 
             <span className="mt-1 text-[13px] font-bold text-muted">بياناتي</span>
             <Box className="px-4">
