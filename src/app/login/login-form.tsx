@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, ApiClientError } from "@/lib/api-client";
+import { Logo } from "@/components/brand";
 import { Alert, Button, Field, Input, PasswordInput } from "@/components/ui";
 
 // Same rule as the server: spaces and invisible characters never count.
@@ -33,12 +34,11 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-line bg-white p-7 shadow-sm">
-      <div className="flex flex-col items-center gap-2 pb-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.jpg" alt="الأقصى" className="size-16 rounded-2xl" />
-        <h1 className="text-xl font-extrabold text-brand">الأقصى لتجار الجملة</h1>
-        <p className="text-sm text-muted">سجّل دخولك برقم الموبايل</p>
+    <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-5">
+      <div className="flex flex-col gap-1 pb-2">
+        <Logo size={96} className="-ms-2 mb-1" />
+        <h1 className="font-display text-3xl leading-snug text-brand sm:text-4xl">الأقصى لتجار الجملة</h1>
+        <p className="text-[15px] text-muted">سجّل دخولك برقم الموبايل</p>
       </div>
       <Field label="رقم الموبايل" error={fields.phone}>
         <Input
@@ -61,7 +61,7 @@ export function LoginForm() {
         />
       </Field>
       {err && !Object.keys(fields).length && <Alert>{err}</Alert>}
-      <Button type="submit" disabled={busy} className="h-11">
+      <Button type="submit" disabled={busy} className="h-13 text-base">
         {busy ? "لحظة…" : "دخول"}
       </Button>
     </form>

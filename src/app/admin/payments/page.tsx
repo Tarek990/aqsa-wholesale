@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select } from "@/components/ui";
+import { ArchAvatar } from "@/components/brand";
+import { Icon } from "@/components/icons";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, Select, Tabs } from "@/components/ui";
 import { api, ApiClientError, dateAr, egp } from "@/lib/api-client";
 import { LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
@@ -29,7 +31,7 @@ const ST: Record<Pay["status"], [string, "warn" | "ok" | "muted"]> = {
 };
 
 export default function PaymentsPage() {
-  const [status, setStatus] = useState("pending");
+  const [status, setStatus] = useState<Pay["status"] | "">("pending");
   const { data, error, loading, switching, reload } = useData<Pay[]>(`/api/admin/payments${status ? `?status=${status}` : ""}`);
   const [view, setView] = useState<Pay | null>(null);
   const [record, setRecord] = useState(false);
@@ -39,24 +41,31 @@ export default function PaymentsPage() {
       <PageHead
         title="المدفوعات"
         sub="الوصولات اللي التجار رفعوها. وافق عليها عشان تتخصم من حسابهم."
-        action={<Button onClick={() => setRecord(true)}>+ تسجيل دفعة استلمتها</Button>}
+        action={<Button onClick={() => setRecord(true)}><Icon name="plus" size={18} />
+            تسجيل دفعة استلمتها
+          </Button>}
       />
       <div className="mb-4 flex gap-2">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-48">
-          <option value="pending">مستنية موافقتك</option>
-          <option value="approved">اتأكدت</option>
-          <option value="rejected">اترفضت</option>
-          <option value="">الكل</option>
-        </Select>
+        <Tabs
+          label="حالة الدفعة"
+          value={status}
+          onChange={setStatus}
+          options={[
+            ["pending", "مستنية موافقتك"],
+            ["approved", "اتأكدت"],
+            ["rejected", "اترفضت"],
+            ["", "الكل"],
+          ]}
+        />
       </div>
       {error && !switching && <LoadError message={error} onRetry={reload} busy={loading} />}
       <Card className="overflow-x-auto">
         {error && !data ? null : !data || switching ? (
           <Loading />
         ) : !data.length ? (
-          <Empty>{status === "pending" ? "مفيش وصولات مستنية موافقة." : "مفيش مدفوعات."}</Empty>
+          <Empty>{status === "pending" ? "مفيش وصولات مستنية موافقتك. كله متراجع." : "مفيش مدفوعات."}</Empty>
         ) : (
-          <table className="t">
+          <table className="t t-cards">
             <thead>
               <tr>
                 <th>التاجر</th>
@@ -70,25 +79,34 @@ export default function PaymentsPage() {
             </thead>
             <tbody>
               {data.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <div className="font-bold">{p.merchantName}</div>
-                    {p.shopName && <div className="text-xs text-muted">{p.shopName}</div>}
+                <tr key={p.id} onClick={() => setView(p)} className="cursor-pointer">
+                  <td className="cell-main">
+                    <div className="flex items-center gap-3">
+                      <ArchAvatar name={p.merchantName} />
+                      <div>
+                        <div className="text-[15px] font-bold">{p.merchantName}</div>
+                        {p.shopName && <div className="text-[13px] text-muted">{p.shopName}</div>}
+                      </div>
+                    </div>
                   </td>
-                  <td className="font-bold">{egp(p.amount)}</td>
-                  <td>
-                    {METHOD[p.method]}
-                    {p.recordedByAdmin && <div className="text-xs text-muted">سجّلتها انت</div>}
+                  <td data-label="المبلغ" className="num text-[15px] font-extrabold">
+                    {egp(p.amount)}
                   </td>
-                  <td dir="ltr" className="text-right">
-                    {p.reference ?? "—"}
+                  <td data-label="الطريقة">
+                    <div>
+                      {METHOD[p.method]}
+                      {p.recordedByAdmin && <div className="text-xs text-muted">سجّلتها انت</div>}
+                    </div>
                   </td>
-                  <td>{dateAr(p.createdAt)}</td>
-                  <td>
+                  <td data-label="رقم العملية">
+                    <bdi>{p.reference ?? "—"}</bdi>
+                  </td>
+                  <td data-label="التاريخ">{dateAr(p.createdAt)}</td>
+                  <td data-label="الحالة">
                     <Chip tone={ST[p.status][1]}>{ST[p.status][0]}</Chip>
                   </td>
-                  <td>
-                    <Button size="sm" kind={p.status === "pending" ? "primary" : "ghost"} onClick={() => setView(p)}>
+                  <td className="cell-actions lg:text-end">
+                    <Button size="sm" className="max-lg:w-full" kind={p.status === "pending" ? "primary" : "ghost"} onClick={() => setView(p)}>
                       {p.status === "pending" ? "راجع" : "التفاصيل"}
                     </Button>
                   </td>
@@ -137,24 +155,24 @@ function ReviewDialog({ p, onClose, onDone }: { p: Pay; onClose: () => void; onD
             <div className="grid h-48 place-items-center rounded-xl bg-soft text-sm text-muted">مفيش صورة (اتسجّلت من الإدارة)</div>
           )}
         </div>
-        <div className="flex flex-col gap-3 text-sm">
-          <div className="flex justify-between">
+        <div className="flex flex-col gap-4 text-[15px]">
+          <div className="flex items-baseline justify-between gap-3">
             <span className="text-muted">المبلغ اللي التاجر كتبه</span>
-            <b className="text-lg">{egp(p.amount)}</b>
+            <b className="text-2xl">{egp(p.amount)}</b>
           </div>
-          <div className="flex justify-between">
+          <div className="flex items-baseline justify-between gap-3">
             <span className="text-muted">الطريقة</span>
             <b>{METHOD[p.method]}</b>
           </div>
-          <div className="flex justify-between">
+          <div className="flex items-baseline justify-between gap-3">
             <span className="text-muted">رقم العملية</span>
             <b dir="ltr">{p.reference ?? "—"}</b>
           </div>
-          <div className="flex justify-between">
+          <div className="flex items-baseline justify-between gap-3">
             <span className="text-muted">التاريخ</span>
             <b>{dateAr(p.createdAt)}</b>
           </div>
-          <div className="flex justify-between">
+          <div className="flex items-baseline justify-between gap-3">
             <span className="text-muted">الحالة</span>
             <Chip tone={ST[p.status][1]}>{ST[p.status][0]}</Chip>
           </div>

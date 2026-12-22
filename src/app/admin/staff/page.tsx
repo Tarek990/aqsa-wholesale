@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput } from "@/components/ui";
+import { ArchAvatar } from "@/components/brand";
+import { Icon } from "@/components/icons";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, PageHead, PasswordInput, RowMenu } from "@/components/ui";
 import { LoadError } from "@/components/states";
 import { PasswordDialog } from "@/components/password-dialog";
 import { api, ApiClientError } from "@/lib/api-client";
@@ -43,7 +45,9 @@ export default function StaffPage() {
       <PageHead
         title="أمناء المخزن"
         sub="الحسابات اللي بتجهز الأوردرات"
-        action={<Button onClick={() => setForm("new")}>+ إضافة أمين مخزن</Button>}
+        action={<Button onClick={() => setForm("new")}><Icon name="plus" size={18} />
+            إضافة أمين مخزن
+          </Button>}
       />
       <Card className="overflow-x-auto">
         {loading && !data ? (
@@ -53,43 +57,45 @@ export default function StaffPage() {
         ) : !data?.length ? (
           <Empty>لسه مفيش أمناء مخزن.</Empty>
         ) : (
-          <table className="t">
+          <table className="t t-cards">
             <thead>
               <tr>
-                <th style={{ width: "30%" }}>الاسم</th>
-                <th>الموبايل</th>
+                <th style={{ width: "50%" }}>الاسم</th>
                 <th>الحالة</th>
-                <th style={{ width: "34%" }}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {data.map((s) => (
                 <tr key={s.id}>
-                  <td className="font-bold">{s.name}</td>
-                  <td className="num" dir="ltr" style={{ textAlign: "right" }}>
-                    {s.phone}
+                  <td className="cell-main">
+                    <div className="flex items-center gap-3">
+                      <ArchAvatar name={s.name} off={!s.active} />
+                      <div>
+                        <div className="text-[15px] font-bold">{s.name}</div>
+                        <div className="text-[13px] text-muted">
+                          <bdi>{s.phone}</bdi>
+                        </div>
+                      </div>
+                    </div>
                   </td>
-                  <td>{s.active ? <Chip tone="ok">مفعّل</Chip> : <Chip tone="muted">موقوف</Chip>}</td>
-                  <td>
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Button size="sm" onClick={() => setForm(s)}>
+                  <td data-label="الحالة">{s.active ? <Chip tone="ok">مفعّل</Chip> : <Chip tone="muted">موقوف</Chip>}</td>
+                  <td className="cell-actions">
+                    <div className="flex w-full justify-end gap-2">
+                      <Button size="sm" kind="soft" className="max-lg:flex-1" onClick={() => setForm(s)}>
                         تعديل
                       </Button>
-                      <Button size="sm" kind="ghost" onClick={() => setAct({ kind: "password", s })}>
-                        باسورد
-                      </Button>
-                      {s.active ? (
-                        <Button size="sm" kind="ghost" onClick={() => setAct({ kind: "suspend", s })}>
-                          إيقاف
-                        </Button>
-                      ) : (
-                        <Button size="sm" kind="soft" disabled={busy} onClick={() => run(`/api/admin/staff/${s.id}/activate`, "POST", `اتفعّل ${s.name}.`)}>
-                          تفعيل
-                        </Button>
-                      )}
-                      <Button size="sm" kind="ghost" className="!text-bad" onClick={() => setAct({ kind: "delete", s })}>
-                        حذف
-                      </Button>
+                      <RowMenu
+                        label={`خيارات ${s.name}`}
+                        disabled={busy}
+                        items={[
+                          { label: "تغيير الباسورد", icon: "key", onClick: () => setAct({ kind: "password", s }) },
+                          s.active
+                            ? { label: "إيقاف الحساب", icon: "pause", onClick: () => setAct({ kind: "suspend", s }) }
+                            : { label: "تفعيل الحساب", icon: "check", onClick: () => run(`/api/admin/staff/${s.id}/activate`, "POST", `اتفعّل ${s.name}.`) },
+                          { label: "حذف", icon: "trash", danger: true, onClick: () => setAct({ kind: "delete", s }) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>

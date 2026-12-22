@@ -49,6 +49,7 @@ All need the admin session cookie (`POST /api/auth/login`). Errors look like `{ 
 | POST | /api/auth/logout | |
 | GET | /api/auth/me | |
 | GET | /api/admin/overview | dashboard numbers |
+| GET | /api/admin/dashboard | last 7 days, who owes most, latest orders |
 | GET, POST | /api/admin/merchants | list (`?q=&status=active\|suspended`), create |
 | GET, PATCH, DELETE | /api/admin/merchants/:id | delete removes him with ALL his orders and payments |
 | POST | /api/admin/merchants/:id/suspend | blocks login, cancels unprepared orders |
