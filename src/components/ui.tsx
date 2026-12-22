@@ -74,7 +74,7 @@ export function PasswordInput({
         onClick={() => setShow((s) => !s)}
         aria-label={show ? "اخفي الباسورد" : "اعرض الباسورد"}
         aria-pressed={show}
-        className="absolute inset-y-0 left-0 grid w-11 place-items-center text-muted hover:text-ink"
+        className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted hover:text-ink"
       >
         <svg
           width="20"
@@ -96,7 +96,7 @@ export function PasswordInput({
         {...p}
         type={show ? "text" : "password"}
         dir="ltr"
-        className={`${inputCls} pl-11 text-left ${className}`}
+        className={`${inputCls} text-left ${className}`}
       />
     </div>
   );
