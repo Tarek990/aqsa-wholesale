@@ -469,8 +469,10 @@ await winner("POST", `/api/store/orders/${o4}/finish`, { lines: st.data.lines.ma
 r = await admin("PATCH", `/api/admin/merchants/${mAId}`, { creditLimit: 100 });
 r = await mA("GET", "/api/merchant/home");
 check("LIM-01", "balance 180 >= limit 100 -> canOrder false", r.data?.balance === 180 && r.data?.canOrder === false, r.data);
+r = await mA("GET", `/api/merchant/orders/${o4}`);
+check("BIL-01", "order bill: price before discount 200, discount 20, total 180, remaining matches", r.data?.itemsTotal === 200 && r.data?.itemsDiscount === 20 && r.data?.finalTotal === 180 && r.data?.paid + r.data?.remaining === 180, r.data);
 r = await mA("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 2 }]));
-check("LIM-02", "new order over the limit -> 409 with message", r.status === 409 && /أقصى مبلغ/.test(r.err?.message), r.body);
+check("LIM-02", "new order over the limit -> 409 with a message that doesn't reveal the limit", r.status === 409 && /المسموح/.test(r.err?.message) && !/\b100 ج/.test(r.err?.message), r.body);
 r = await admin("PATCH", `/api/admin/merchants/${mAId}`, { creditLimit: null });
 r = await mA("POST", "/api/merchant/orders", order([{ productId: p1, unit: "pack", qty: 2 }]));
 check("LIM-03", "limit removed -> can order again", r.status === 201, r.body);
@@ -493,20 +495,20 @@ check("LIM-06", "a single order bigger than the limit (600 > 500) -> 409", r.sta
 r = await mD("POST", "/api/merchant/orders", packs(3));
 const oD = r.data?.id;
 r = await mD("GET", "/api/merchant/home");
-check("LIM-07", "open order of 300 is counted: available 200, balance 0", r.data?.available === 200 && r.data?.openOrders === 300 && r.data?.balance === 0, r.data);
+check("LIM-07", "open order of 300 is counted, and the limit is never sent to the merchant", r.data && !("available" in r.data) && !("creditLimit" in r.data) && r.data.canOrder === true && r.data?.openOrders === 300 && r.data?.balance === 0, r.data);
 r = await mD("POST", "/api/merchant/quote", packs(3));
-check("LIM-08", "cart quote warns before ordering", /أقصى مبلغ/.test(r.data?.limitMessage ?? ""), r.data);
+check("LIM-08", "cart quote warns before ordering, without the limit (500) or what is left (200)", /المسموح/.test(r.data?.limitMessage ?? "") && !/\b(500|200) ج/.test(r.data?.limitMessage), r.data);
 r = await mD("POST", "/api/merchant/quote", { ...packs(5), editingOrderId: oD });
 check("LIM-09", "when editing, the order itself isn't counted twice", r.data?.limitMessage === null, r.data);
 const race = await Promise.all([mD("POST", "/api/merchant/orders", packs(2)), mD("POST", "/api/merchant/orders", packs(2))]);
 check("LIM-10", "two orders at the same moment with room for one -> exactly one accepted", race.map((x) => x.status).sort().join() === "201,409", race.map((x) => x.status));
 r = await mD("GET", "/api/merchant/home");
-check("LIM-11", "exactly at the limit is allowed, then canOrder false", r.data?.available === 0 && r.data?.canOrder === false, r.data);
+check("LIM-11", "exactly at the limit is allowed, then canOrder false", r.data?.openOrders === 500 && r.data?.canOrder === false, r.data);
 r = await mD("PUT", `/api/merchant/orders/${oD}`, packs(4));
 check("LIM-12", "growing an open order past the limit -> 409", r.status === 409, r.body);
 await mD("POST", `/api/merchant/orders/${oD}/cancel`, {});
 r = await mD("GET", "/api/merchant/home");
-check("LIM-13", "cancelling an order frees its amount (300)", r.data?.available === 300 && r.data?.canOrder === true, r.data);
+check("LIM-13", "cancelling an order frees its amount (300)", r.data?.openOrders === 200 && r.data?.canOrder === true, r.data);
 await admin("DELETE", `/api/admin/merchants/${mDId}`);
 
 /* ═════════════ 9. PRICE CHANGES & HISTORY ═════════════ */

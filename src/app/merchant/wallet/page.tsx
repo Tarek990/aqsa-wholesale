@@ -8,7 +8,6 @@ import { PdfButtons } from "@/components/pdf-buttons";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
-import { useMerchant } from "../shell";
 import { PageHead } from "../top-bar";
 
 type Move = { type: "order" | "payment"; id: string; label: string; at: string | null; amount: number; status: string; rejectReason?: string | null };
@@ -21,7 +20,6 @@ const PAY_NOTE: Record<string, [string, string]> = {
 };
 
 export default function WalletPage() {
-  const { home } = useMerchant();
   const { data, error, loading, reload } = useData<Statement>("/api/merchant/statement");
 
   return (
@@ -36,14 +34,6 @@ export default function WalletPage() {
             <ArchCard className="flex flex-col gap-1">
               <span className="text-sm opacity-85">{data.balance < 0 ? "ليك عند الشركة" : "الباقي عليك"}</span>
               <strong className="text-4xl font-extrabold">{egp(Math.abs(data.balance))}</strong>
-              {home?.creditLimit != null && (
-                <div className="mt-2 flex flex-col gap-0.5 text-[13px] text-white/85">
-                  <span>
-                    المتاح ليك: <b className="text-white">{egp(home.available)}</b> من {egp(home.creditLimit)}
-                  </span>
-                  {home.openOrders > 0 && <span>أوردرات لسه ما اتجهزتش: {egp(home.openOrders)}</span>}
-                </div>
-              )}
             </ArchCard>
             {data.balance > 0 && (
               <Link href="/merchant/pay" className="grid h-[52px] place-items-center rounded-2xl bg-brand-2 text-base font-bold text-white">

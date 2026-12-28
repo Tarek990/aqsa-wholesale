@@ -25,7 +25,7 @@ export default function OrdersPage() {
           </EmptyState>
         )}
         {!!data?.length && (
-          <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
+          <div className="flex flex-col gap-3">
             {data.map((o) => (
               <Link key={o.id} href={`/merchant/orders/${o.id}`} className="flex items-center gap-3 rounded-2xl border border-soft-2 bg-white p-4 transition-shadow hover:shadow-[0_6px_20px_rgb(42_18_64/0.1)] active:bg-soft">
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">

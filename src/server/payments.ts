@@ -35,10 +35,8 @@ export async function merchantHome(merchantId: string) {
     discountPct: toPct(u?.discountBp ?? 0),
     balance: toPounds(b.balance),
     pending: toPounds(b.pending),
-    creditLimit: limit == null ? null : toPounds(limit),
-    // Orders not prepared yet count toward the limit too.
     openOrders: toPounds(use.open),
-    available: use.available == null ? null : toPounds(use.available),
+    // His limit and what is left of it are for the admin only: he just learns whether he can order.
     canOrder: use.available == null || use.available > 0,
     payTo: { instapay: String(s.instapayNumber ?? ""), wallet: String(s.walletNumber ?? ""), supportPhone: String(s.supportPhone ?? "") },
   };

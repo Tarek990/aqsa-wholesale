@@ -168,7 +168,7 @@ export function ProductCard({ p, onOpen, className = "" }: { p: CatalogProduct; 
 
 export const PRODUCT_GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5";
 
-// Said on top of the shop when the merchant reached his limit.
-export function limitText(home: { creditLimit: number | null; openOrders: number; balance: number }) {
-  return `الحساب وصل لأقصى مبلغ مسموح (${egp(home.creditLimit)}). ${home.openOrders > 0 ? `منهم ${egp(home.openOrders)} أوردرات لسه ما اتجهزتش. ` : ""}${home.balance > 0 ? "سدّد جزء من اللي عليك عشان تقدر تطلب تاني." : "استنى لما تتجهز وتسدّدها، أو عدّل أوردر لسه ما بدأش تجهيزه."}`;
+// Said on top of the shop when the merchant reached his limit. Never says how much the limit is.
+export function limitText(home: { openOrders: number; balance: number }) {
+  return `مش هتقدر تطلب جديد دلوقتي. ${home.openOrders > 0 ? `عندك أوردرات بـ ${egp(home.openOrders)} لسه ما اتجهزتش. ` : ""}${home.balance > 0 ? "سدّد جزء من اللي عليك عشان تقدر تطلب تاني." : "استنى لما تتجهز وتسدّدها، أو عدّل أوردر لسه ما بدأش تجهيزه."}`;
 }

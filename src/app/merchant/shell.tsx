@@ -18,9 +18,7 @@ export type Home = {
   discountPct: number;
   balance: number;
   pending: number;
-  creditLimit: number | null;
   openOrders: number;
-  available: number | null;
   canOrder: boolean;
   unread: number;
   payTo: { instapay: string; wallet: string; supportPhone: string };
@@ -142,8 +140,9 @@ export function MerchantShell({ children }: { children: ReactNode }) {
       <PushSync />
       <div className="flex min-h-dvh flex-col">
       <TopBar nav={nav} searchOnPhone={is("/merchant") || onProducts} onProducts={onProducts} />
-      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-12 lg:pt-8 lg:pb-16">{children}</main>
-      <Footer />
+      {/* At least a full screen tall: the footer is only seen after scrolling, on every page. */}
+      <main className="mx-auto min-h-dvh w-full max-w-6xl shrink-0 px-4 pt-5 pb-12 lg:pt-8 lg:pb-16">{children}</main>
+      <Footer nav={nav} />
       </div>
       <PhoneNav nav={nav} count={cart.lines.length} />
     </MerchantCtx.Provider>

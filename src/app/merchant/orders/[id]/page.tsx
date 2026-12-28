@@ -30,6 +30,8 @@ type Order = {
   estimatedTotal: number;
   finalTotal: number | null;
   extraDiscount: number;
+  itemsTotal: number;
+  itemsDiscount: number;
   correctionReason: string | null;
   correctedAt: string | null;
   paid: number;
@@ -136,13 +138,7 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
         </div>
 
         <div className="flex flex-col gap-3 lg:sticky lg:top-24">
-        {!prepared && o.status !== "cancelled" && (
-          <Box className="flex justify-between p-4 text-[15px]">
-            <span className="text-muted">الإجمالي التقريبي</span>
-            <strong>{egp(o.estimatedTotal)}</strong>
-          </Box>
-        )}
-
+        <Bill o={o} />
         {prepared && (
           <>
             {o.invoiceImageUrl && (
@@ -158,26 +154,6 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
                 )}
               </Box>
             )}
-            <Box className="flex flex-col gap-2 p-4 text-[15px]">
-              {o.extraDiscount > 0 && (
-                <div className="flex justify-between text-red-600">
-                  <span>خصم إضافي من الإدارة</span>
-                  <span>− {egp(o.extraDiscount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-muted">قيمة اللي اتجهز بعد الخصم</span>
-                <strong>{egp(o.finalTotal)}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">اتدفع واتأكد</span>
-                <span className="text-ok">{egp(o.paid)}</span>
-              </div>
-              <div className="flex justify-between border-t border-dashed border-line pt-2 text-lg font-extrabold">
-                <span>الباقي عليك</span>
-                <span className="text-brand-2">{egp(o.remaining)}</span>
-              </div>
-            </Box>
             {!!o.remaining && o.remaining > 0 && (
               <Link href="/merchant/pay" className="grid h-[52px] place-items-center rounded-2xl bg-brand-2 text-base font-bold text-white">
                 ادفع وارفع الوصل
@@ -200,5 +176,41 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
         onCancel={() => setCancelOpen(false)}
       />
     </>
+  );
+}
+
+const Row = ({ label, value, cls = "" }: { label: string; value: string; cls?: string }) => (
+  <div className={`flex items-baseline justify-between gap-3 ${cls}`}>
+    <dt className={cls ? "" : "text-muted"}>{label}</dt>
+    <dd className="font-bold whitespace-nowrap">{value}</dd>
+  </div>
+);
+
+// The whole bill of the order. Every number comes ready from the server.
+function Bill({ o }: { o: Order }) {
+  const prepared = o.status === "prepared";
+  const cancelled = o.status === "cancelled";
+  return (
+    <Box className="flex flex-col gap-3 p-4">
+      <h2 className="text-lg font-extrabold">تفاصيل الدفع</h2>
+      <dl className="flex flex-col gap-2.5 text-[15px]">
+        <Row label="عدد الأصناف" value={num(o.lines.length)} />
+        <Row label={prepared ? "سعر اللي اتجهز قبل الخصم" : "السعر قبل الخصم"} value={egp(o.itemsTotal)} />
+        {o.itemsDiscount > 0 && <Row label="خصمك" value={`− ${egp(o.itemsDiscount)}`} cls="text-red-600" />}
+        {o.extraDiscount > 0 && <Row label="خصم إضافي من الإدارة" value={`− ${egp(o.extraDiscount)}`} cls="text-red-600" />}
+        <Row label={prepared ? "الإجمالي بعد الخصم" : cancelled ? "إجمالي الأوردر الملغي" : "الإجمالي التقريبي"} value={egp(prepared ? o.finalTotal : o.estimatedTotal)} cls="border-t border-dashed border-line pt-2.5 text-[17px] font-extrabold" />
+        {prepared && (
+          <>
+            <Row label="اتدفع واتأكد" value={egp(o.paid)} cls="text-ok" />
+            <Row label="الباقي عليك" value={egp(o.remaining)} cls="border-t border-dashed border-line pt-2.5 text-lg font-extrabold text-brand-2" />
+          </>
+        )}
+      </dl>
+      {!prepared && (
+        <p className="rounded-xl bg-soft p-3 text-sm leading-relaxed text-muted">
+          {cancelled ? "الأوردر اتلغى، فمفيش أي مبلغ مطلوب منك." : "مفيش دفع دلوقتي. المبلغ النهائي بيتحدد بعد ما المخزن يجهز الأوردر، وهيوصلك إشعار بيه."}
+        </p>
+      )}
+    </Box>
   );
 }

@@ -236,6 +236,7 @@ export async function creditUse(db: Exec, merchantId: string, creditLimit: numbe
 const egp = (p: number) => `${toPounds(p).toLocaleString("en-US")} ج.م`;
 
 // The message when an order of `total` would pass the limit, or null when it is fine.
+// The merchant must not learn the limit itself, so the message never says it or what is left of it.
 async function limitProblem(db: Exec, merchantId: string, creditLimit: number | null, total: number, editingOrderId?: string | null) {
   if (creditLimit == null) return null;
   const { balance, open, available } = await creditUse(db, merchantId, creditLimit, editingOrderId);
@@ -245,10 +246,10 @@ async function limitProblem(db: Exec, merchantId: string, creditLimit: number | 
     const [cur] = await db.select({ t: orders.estimatedTotal }).from(orders).where(and(eq(orders.id, editingOrderId), eq(orders.merchantId, merchantId)));
     if (cur && total <= cur.t) return null;
   }
-  const parts = [`الأوردر ده بيعدّي أقصى مبلغ مسموح ليك (${egp(creditLimit)}).`];
+  const parts = ["الأوردر ده أكبر من المسموح ليك دلوقتي."];
   if (balance > 0) parts.push(`عليك ${egp(balance)}.`);
   if (open > 0) parts.push(`عندك أوردرات لسه ما اتجهزتش بـ ${egp(open)}.`);
-  parts.push(`المتاح ليك ${egp(available!)}.`);
+  parts.push(balance > 0 ? "قلّل الكميات أو سدّد جزء من اللي عليك." : "قلّل الكميات، أو كلّم الشركة.");
   return parts.join(" ");
 }
 
@@ -420,11 +421,17 @@ export async function merchantOrder(merchantId: string, id: string) {
   const prods = ls.length ? await db.select({ id: products.id, size: products.size, imageUrl: products.imageUrl }).from(products).where(inArray(products.id, ls.map((l) => l.productId))) : [];
   const paid = (await paidPerOrder(db, merchantId)).get(id) ?? 0;
   const due = o.finalTotal ?? 0;
+  // The bill: what was prepared, or what was ordered while it isn't prepared yet.
+  const billQty = (l: { qtyOrdered: number; qtyPrepared: number | null }) => (o.status === "prepared" ? (l.qtyPrepared ?? 0) : l.qtyOrdered);
+  const itemsTotal = ls.reduce((s, l) => s + l.unitPrice * billQty(l), 0);
+  const itemsNet = ls.reduce((s, l) => s + lineNet(l) * billQty(l), 0);
   return {
     id: o.id,
     number: o.number,
     status: o.status,
     displayStatus: displayStatus(o.status, ls, due, paid),
+    itemsTotal: toPounds(itemsTotal),
+    itemsDiscount: toPounds(itemsTotal - itemsNet),
     notes: o.notes,
     createdAt: o.createdAt,
     preparedAt: o.preparedAt,

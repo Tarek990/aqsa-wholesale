@@ -77,7 +77,7 @@ Merchant (`/merchant` app):
 
 | Method | Path | |
 |---|---|---|
-| GET | /api/merchant/home | name, discount, balance, credit limit, where to pay, unread count |
+| GET | /api/merchant/home | name, discount, balance, can he order (never the credit limit itself), where to pay, unread count |
 | GET | /api/merchant/catalog | visible products with his prices per unit and minimums |
 | GET, POST | /api/merchant/orders | POST `{ items: [{ productId, unit: piece\|pack\|carton, qty }], notes? }` |
 | GET, PUT | /api/merchant/orders/:id | PUT replaces the items, only while status = new |
