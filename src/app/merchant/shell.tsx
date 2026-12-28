@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import type { UnitKey } from "@/components/mobile";
 import { PushSync } from "@/components/push-card";
 import { api, num } from "@/lib/api-client";
+import { Footer } from "./footer";
 import { TopBar, type NavItem } from "./top-bar";
 
 export type Home = {
@@ -139,8 +140,11 @@ export function MerchantShell({ children }: { children: ReactNode }) {
   return (
     <MerchantCtx.Provider value={value}>
       <PushSync />
+      <div className="flex min-h-dvh flex-col">
       <TopBar nav={nav} searchOnPhone={is("/merchant") || onProducts} onProducts={onProducts} />
-      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 lg:pt-8 lg:pb-14">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-12 lg:pt-8 lg:pb-16">{children}</main>
+      <Footer />
+      </div>
       <PhoneNav nav={nav} count={cart.lines.length} />
     </MerchantCtx.Provider>
   );

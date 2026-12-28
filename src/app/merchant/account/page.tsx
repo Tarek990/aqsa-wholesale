@@ -5,7 +5,6 @@ import { ArchCard } from "@/components/brand";
 import { Box } from "@/components/mobile";
 import { LogoutButton } from "@/components/logout-button";
 import { DetailSkeleton, LoadError } from "@/components/states";
-import { egp } from "@/lib/api-client";
 import { useMerchant } from "../shell";
 import { PageHead } from "../top-bar";
 
@@ -50,7 +49,6 @@ export default function ProfilePage() {
             <span className="mt-1 text-[13px] font-bold text-muted">تعاملي مع الشركة</span>
             <Box className="px-4">
               <Row label="الخصم بتاعي" value={<span className={home.discountPct > 0 ? "text-red-600" : ""}>{home.discountPct}%</span>} />
-              <Row label="أقصى مبلغ يبقى عليا" value={home.creditLimit == null ? "مفيش حد" : egp(home.creditLimit)} />
             </Box>
             <p className="px-1 text-xs text-muted">لو عايز تغيّر أي بيانات أو الباسورد، كلّم الشركة.</p>
 

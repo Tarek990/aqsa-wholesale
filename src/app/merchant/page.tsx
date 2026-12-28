@@ -82,7 +82,7 @@ export default function HomePage() {
         )}
         {!small && byCategory.map((c) => <Shelf key={c.id} title={c.name} more={`/merchant/products?cat=${c.id}`} products={c.products} onOpen={setOpen} />)}
 
-        <HowItWorks phone={home?.payTo.supportPhone ?? ""} />
+        <HowItWorks />
       </div>
       {open && <ProductSheet key={open.id} p={open} onClose={() => setOpen(null)} />}
     </>
@@ -160,7 +160,7 @@ const STEPS = [
   ["ادفع على اللي اتجهز", "كله مرة واحدة أو على دفعات. ارفع صورة الوصل، وحسابك بيتحدّث بعد المراجعة."],
 ];
 
-function HowItWorks({ phone }: { phone: string }) {
+function HowItWorks() {
   return (
     <section className="rounded-3xl bg-soft-2 p-5 lg:p-8">
       <h2 className="text-xl font-extrabold lg:text-2xl">إزاي بنشتغل معاك</h2>
@@ -177,12 +177,6 @@ function HowItWorks({ phone }: { phone: string }) {
           </li>
         ))}
       </ol>
-      {phone && (
-        <a href={`tel:${phone}`} className="mt-6 flex h-[52px] items-center justify-center gap-2.5 rounded-2xl bg-white px-6 text-[15px] font-bold text-brand lg:inline-flex">
-          <Icon name="phone" />
-          محتاج مساعدة؟ كلّم الشركة <span dir="ltr">{phone}</span>
-        </a>
-      )}
     </section>
   );
 }
