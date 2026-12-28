@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
-import { AdminMessage, Box, MBtn, MobileHeader, Note, qtyAr, type UnitKey } from "@/components/mobile";
+import { AdminMessage, Box, MBtn, Note, qtyAr, type UnitKey } from "@/components/mobile";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { PdfButtons } from "@/components/pdf-buttons";
 import { Confirm } from "@/components/ui";
@@ -12,9 +12,11 @@ import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
 import { ReorderButton } from "../../reorder";
 import { useMerchant } from "../../shell";
-import { StatusPill } from "../../status";
+import { ProductArt } from "../../catalog-ui";
+import { OrderTrack, StatusPill } from "../../status";
+import { PageHead } from "../../top-bar";
 
-type Line = { id: string; productId: string; productName: string; size: string | null; unit: UnitKey; qtyOrdered: number; qtyPrepared: number | null; price: number; net: number; total: number };
+type Line = { id: string; productId: string; productName: string; size: string | null; imageUrl: string | null; unit: UnitKey; qtyOrdered: number; qtyPrepared: number | null; price: number; net: number; total: number };
 type Order = {
   id: string;
   number: number;
@@ -46,8 +48,8 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
   const [err, setErr] = useState<string | null>(null);
   const [showInvoice, setShowInvoice] = useState(false);
 
-  if (error && !o) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><div className="p-4"><LoadError message={error} onRetry={reload} busy={loading} /></div></>;
-  if (!o) return <><MobileHeader title="الأوردر" back="/merchant/orders" /><div className="p-4"><DetailSkeleton /></div></>;
+  if (error && !o) return <><PageHead title="الأوردر" back="/merchant/orders" /><LoadError message={error} onRetry={reload} busy={loading} /></>;
+  if (!o) return <><PageHead title="الأوردر" back="/merchant/orders" /><DetailSkeleton /></>;
 
   const prepared = o.status === "prepared";
 
@@ -74,17 +76,17 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
 
   return (
     <>
-      <MobileHeader title={`أوردر #${num(o.number)}`} back="/merchant/orders" />
-      <div className="flex flex-col gap-3 p-4">
+      <PageHead title={`أوردر #${num(o.number)}`} sub={dateAr(o.createdAt)} back="/merchant/orders">
+        <StatusPill s={o.displayStatus} />
+      </PageHead>
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[1fr_360px] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-3">
         {placed && (
           <Note tone="ok">
             <strong>{placed === "edited" ? "التعديل اتحفظ." : "الأوردر اتبعت للمخزن."}</strong> هيوصلك إشعار أول ما يتجهز بالمطلوب منك.
           </Note>
         )}
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-muted">{dateAr(o.createdAt)}</span>
-          <StatusPill s={o.displayStatus} />
-        </div>
+        <OrderTrack status={o.status} />
         {o.canEdit && (
           <div className="flex flex-col gap-2.5 rounded-2xl bg-soft-2 p-3.5">
             <span className="text-sm leading-relaxed text-brand">المخزن لسه ما بدأش يجهز الأوردر، فتقدر تعدّله أو تلغيه.</span>
@@ -118,8 +120,9 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
             else [state, color] = ["اتجهز بالكامل", "text-ok"];
           } else if (o.status === "cancelled") state = "ملغي";
           return (
-            <Box key={l.id} className="flex justify-between gap-2.5 px-3.5 py-3">
-              <div className="flex flex-col gap-0.5">
+            <Box key={l.id} className="flex items-center gap-3 p-3">
+              <ProductArt name={l.productName} imageUrl={l.imageUrl} className="size-18 shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <strong className="text-[15px]">{l.productName}</strong>
                 <span className="text-[13px] text-muted">
                   طلبت {qtyAr(l.qtyOrdered, l.unit)} · {egp(l.net)} للوحدة{l.net < l.price && <s className="ms-1 whitespace-nowrap text-red-600">{egp(l.price)}</s>}
@@ -130,7 +133,9 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
             </Box>
           );
         })}
+        </div>
 
+        <div className="flex flex-col gap-3 lg:sticky lg:top-24">
         {!prepared && o.status !== "cancelled" && (
           <Box className="flex justify-between p-4 text-[15px]">
             <span className="text-muted">الإجمالي التقريبي</span>
@@ -182,6 +187,7 @@ export default function OrderPage({ params, searchParams }: { params: Promise<{ 
           </>
         )}
         {!o.canEdit && <ReorderButton id={o.id} number={o.number} className="h-[52px] rounded-2xl border-2 border-brand-2 bg-white text-base text-brand-2" />}
+        </div>
       </div>
       <Confirm
         open={cancelOpen}

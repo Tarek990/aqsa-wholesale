@@ -14,3 +14,26 @@ export function StatusPill({ s }: { s: string }) {
   const x = MSTATUS[s] ?? MSTATUS.new;
   return <span className={`shrink-0 rounded-xl px-3 py-1 text-[13px] font-bold ${x.cls}`}>{x.label}</span>;
 }
+
+// Where the order is now: sent, being prepared, ready.
+export function OrderTrack({ status }: { status: string }) {
+  if (status === "cancelled") return null;
+  const at = status === "new" ? 0 : status === "preparing" ? 1 : 2;
+  return (
+    <ol className="grid grid-cols-3 rounded-2xl border border-soft-2 bg-white px-2 py-4" aria-label="حالة الأوردر">
+      {["اتبعت للمخزن", "بيتجهز", "اتجهز"].map((label, i) => (
+        <li key={label} aria-current={i === at ? "step" : undefined} className="relative flex flex-col items-center gap-2 text-center">
+          {i > 0 && <span className={`absolute top-3.5 right-[-50%] h-1 w-full ${i <= at ? "bg-teal" : "bg-soft-2"}`} />}
+          <span className={`relative grid size-8 place-items-center rounded-full border-4 border-white ${i <= at ? "bg-teal text-white" : "bg-line"}`}>
+            {i <= at && (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </span>
+          <span className={`text-[13px] ${i === at ? "font-extrabold text-teal-2" : i < at ? "font-bold" : "text-muted"}`}>{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}

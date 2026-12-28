@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { ArchCard } from "@/components/brand";
-import { BellLink, Box, MobileHeader } from "@/components/mobile";
+import { Box } from "@/components/mobile";
 import { LogoutButton } from "@/components/logout-button";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { egp } from "@/lib/api-client";
-import { useMerchant, useSub } from "../shell";
+import { useMerchant } from "../shell";
+import { PageHead } from "../top-bar";
 
 function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr?: boolean }) {
   return (
@@ -23,12 +24,11 @@ function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr
 // Money (balance, payments, statement) lives in My wallet.
 export default function ProfilePage() {
   const { home, homeError, reloadHome } = useMerchant();
-  const sub = useSub();
 
   return (
     <>
-      <MobileHeader title="حسابي" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
-      <div className="flex flex-col gap-3 p-4">
+      <PageHead title="حسابي" />
+      <div className="mx-auto flex max-w-2xl flex-col gap-3">
         {!home && (homeError ? <LoadError message={homeError} onRetry={reloadHome} /> : <DetailSkeleton />)}
         {home && (
           <>

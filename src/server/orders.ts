@@ -399,11 +399,25 @@ export async function merchantOrders(merchantId: string) {
   });
 }
 
+// The newest order that wasn't cancelled, for "order again" on the home page.
+export async function lastOrder(merchantId: string) {
+  const db = await getDb();
+  const [o] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.merchantId, merchantId), ne(orders.status, "cancelled")))
+    .orderBy(desc(orders.number))
+    .limit(1);
+  if (!o) return null;
+  const { id, number, status, displayStatus, createdAt, estimatedTotal, finalTotal, lines } = await merchantOrder(merchantId, o.id);
+  return { id, number, status, displayStatus, createdAt, amount: status === "prepared" ? finalTotal : estimatedTotal, lines: lines.map((l) => ({ id: l.id, name: l.productName, imageUrl: l.imageUrl, unit: l.unit, qty: l.qtyOrdered })) };
+}
+
 export async function merchantOrder(merchantId: string, id: string) {
   const db = await getDb();
   const o = await ownOrder(db, merchantId, id);
   const ls = await db.select().from(orderLines).where(eq(orderLines.orderId, id));
-  const prods = ls.length ? await db.select({ id: products.id, size: products.size }).from(products).where(inArray(products.id, ls.map((l) => l.productId))) : [];
+  const prods = ls.length ? await db.select({ id: products.id, size: products.size, imageUrl: products.imageUrl }).from(products).where(inArray(products.id, ls.map((l) => l.productId))) : [];
   const paid = (await paidPerOrder(db, merchantId)).get(id) ?? 0;
   const due = o.finalTotal ?? 0;
   return {
@@ -430,6 +444,7 @@ export async function merchantOrder(merchantId: string, id: string) {
       productId: l.productId,
       productName: l.productName,
       size: prods.find((p) => p.id === l.productId)?.size ?? null,
+      imageUrl: prods.find((p) => p.id === l.productId)?.imageUrl ?? null,
       unit: l.unit,
       qtyOrdered: l.qtyOrdered,
       qtyPrepared: l.qtyPrepared,

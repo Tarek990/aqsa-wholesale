@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { ArchCard } from "@/components/brand";
-import { BellLink, Box, Center, MobileHeader, Note } from "@/components/mobile";
+import { EmptyState } from "@/components/empty-state";
+import { Box, Note } from "@/components/mobile";
 import { PdfButtons } from "@/components/pdf-buttons";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { dateAr, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
-import { useMerchant, useSub } from "../shell";
+import { useMerchant } from "../shell";
+import { PageHead } from "../top-bar";
 
 type Move = { type: "order" | "payment"; id: string; label: string; at: string | null; amount: number; status: string; rejectReason?: string | null };
 type Statement = { due: number; paid: number; pending: number; balance: number; moves: Move[] };
@@ -20,17 +22,17 @@ const PAY_NOTE: Record<string, [string, string]> = {
 
 export default function WalletPage() {
   const { home } = useMerchant();
-  const sub = useSub();
   const { data, error, loading, reload } = useData<Statement>("/api/merchant/statement");
 
   return (
     <>
-      <MobileHeader title="محفظتي" sub={sub} right={<BellLink href="/merchant/notifications" unread={home?.unread ?? 0} />} />
-      <div className="flex flex-col gap-3 p-4">
+      <PageHead title="محفظتي" />
+      <div className="flex flex-col gap-3">
         {error && <LoadError message={error} onRetry={reload} busy={loading} />}
         {!data && !error && <DetailSkeleton />}
         {data && (
-          <>
+          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[380px_1fr] lg:items-start lg:gap-6">
+            <div className="flex flex-col gap-3 lg:sticky lg:top-24">
             <ArchCard className="flex flex-col gap-1">
               <span className="text-sm opacity-85">{data.balance < 0 ? "ليك عند الشركة" : "الباقي عليك"}</span>
               <strong className="text-4xl font-extrabold">{egp(Math.abs(data.balance))}</strong>
@@ -60,8 +62,14 @@ export default function WalletPage() {
             </div>
             {data.pending > 0 && <Note>فيه دفعات بـ {egp(data.pending)} مستنية موافقة الأدمن.</Note>}
             <PdfButtons path="/api/merchant/statement/pdf" name="statement" label="كشف حساب PDF" />
-            <strong className="mt-1 text-[15px]">التحويلات</strong>
-            {!data.moves.length && <Center>لسه مفيش حركات. أول ما أوردر يتجهز هيظهر هنا.</Center>}
+            </div>
+            <div className="flex min-w-0 flex-col gap-3">
+            <h2 className="mt-1 text-xl font-extrabold lg:mt-0">التحويلات</h2>
+            {!data.moves.length && (
+              <EmptyState art="wallet" title="لسه مفيش حركات" action={{ href: "/merchant/products", label: "تصفّح المنتجات" }}>
+                أول ما أوردر يتجهز أو تدفع دفعة، هتظهر هنا.
+              </EmptyState>
+            )}
             {data.moves.map((m) => {
               const isPay = m.type === "payment";
               const [note, color] = isPay ? (PAY_NOTE[m.status] ?? PAY_NOTE.pending) : ["قيمة اللي اتجهز", "text-ink"];
@@ -90,7 +98,8 @@ export default function WalletPage() {
                 </Link>
               );
             })}
-          </>
+            </div>
+          </div>
         )}
       </div>
     </>

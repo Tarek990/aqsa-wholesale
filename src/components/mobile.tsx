@@ -200,8 +200,9 @@ export function Stepper({
   );
 }
 
-// Bottom sheet for mobile.
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+// Bottom sheet for mobile. `wide` turns it into a centred dialog on computers;
+// its content ends with its own bar, so the sheet adds no space under it.
+export function Sheet({ open, onClose, title, wide, children }: { open: boolean; onClose: () => void; title: string; wide?: boolean; children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -214,9 +215,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-night/55" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()} className="sheet-in pb-safe max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white px-4 pt-3">
-        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line" />
+    <div className={`fixed inset-0 z-40 flex items-end justify-center bg-night/55 ${wide ? "lg:items-center lg:p-6" : ""}`} onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()} className={`sheet-in max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white px-4 pt-3 ${wide ? "lg:max-w-4xl lg:rounded-3xl lg:px-6" : "pb-safe"}`}>
+        <div className={`mx-auto mb-3 h-1.5 w-12 rounded-full bg-line ${wide ? "lg:hidden" : ""}`} />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xl font-extrabold">{title}</h2>
           <button onClick={onClose} aria-label="قفل" className="grid size-11 shrink-0 place-items-center rounded-xl bg-soft text-ink hover:bg-soft-2">

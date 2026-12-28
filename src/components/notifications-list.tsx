@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { api, timeAgoAr } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
-import { Center } from "./mobile";
+import { EmptyState } from "./empty-state";
 import { PushCard } from "./push-card";
 import { ListSkeleton, LoadError } from "./states";
 
@@ -27,7 +27,7 @@ function List({ onRead, dot = "#5e2b8c" }: { onRead?: () => void; dot?: string }
   }, [data, onRead]);
   if (error) return <LoadError message={error} onRetry={reload} busy={loading} />;
   if (!data) return <ListSkeleton />;
-  if (!data.items.length) return <Center>مفيش إشعارات لسه.</Center>;
+  if (!data.items.length) return <EmptyState art="bell" title="مفيش إشعارات لسه">أي جديد على حسابك هيظهر هنا.</EmptyState>;
   return (
     <div className="flex flex-col gap-2.5">
       {data.items.map((n) => {

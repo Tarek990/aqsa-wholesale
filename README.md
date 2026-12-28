@@ -82,6 +82,7 @@ Merchant (`/merchant` app):
 | GET, POST | /api/merchant/orders | POST `{ items: [{ productId, unit: piece\|pack\|carton, qty }], notes? }` |
 | GET, PUT | /api/merchant/orders/:id | PUT replaces the items, only while status = new |
 | POST | /api/merchant/orders/:id/cancel | only while status = new |
+| GET | /api/merchant/orders/last | newest order that was not cancelled, for "order again" on the home page |
 | GET | /api/merchant/orders/:id/reorder | what can be ordered again today; nothing is ordered |
 | GET | /api/merchant/orders/:id/pdf, /api/merchant/statement/pdf | invoice, account statement |
 | GET | /api/merchant/statement | totals + every order and payment |
