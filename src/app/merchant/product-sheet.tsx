@@ -114,7 +114,7 @@ export function ProductSheet({ p, onClose }: { p: CatalogProduct; onClose: () =>
               onClose();
             }}
           >
-            {p.outOfStock ? "خلص من المخزن" : line ? `ضيف للسلة، ${egp(line.total)}` : "ضيف للسلة"}
+            {p.outOfStock ? "خلص من المخزن" : "ضيف للسلة"}
           </MBtn>
         </div>
         </div>
