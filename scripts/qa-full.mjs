@@ -729,6 +729,14 @@ r = await admin("PATCH", `/api/admin/products/${xB}`, { outOfStock: false });
 r = await mX("POST", "/api/merchant/quote", { items: [{ productId: xB, unit: "pack", qty: 2 }] });
 check("STK-05", "back in stock -> can be ordered again", r.data?.lines[0].available === true, r.body);
 
+r = await mX("GET", "/api/merchant/orders/last");
+check("REO-06", "home page: last order skips the newer cancelled one and lists its products", r.status === 200 && r.data?.id === oX && r.data.lines.length === 3 && r.data.lines.every((l) => l.name && l.qty > 0), r.body);
+const lastO = r.data;
+r = await mX("GET", "/api/merchant/orders");
+check("REO-07", "its amount and status match the orders page", (() => { const o = r.data?.find((x) => x.id === oX); return !!o && o.displayStatus === lastO.displayStatus && o.amount === lastO.amount; })(), r.body);
+r = await admin("GET", "/api/merchant/orders/last");
+check("REO-08", "only merchants can ask for it -> 403", r.status === 403, r.body);
+
 S("17. PDF files");
 const isPdf = async (who, path) => {
   const res = await who("GET", path, undefined, { raw: true });

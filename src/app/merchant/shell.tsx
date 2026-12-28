@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BottomNav, type UnitKey } from "@/components/mobile";
+import { Icon } from "@/components/icons";
+import type { UnitKey } from "@/components/mobile";
 import { PushSync } from "@/components/push-card";
-import { api } from "@/lib/api-client";
+import { api, num } from "@/lib/api-client";
+import { TopBar, type NavItem } from "./top-bar";
 
 export type Home = {
   name: string;
@@ -35,20 +38,14 @@ type Ctx = {
   setCart: (c: Cart | ((c: Cart) => Cart)) => void;
   addToCart: (l: CartLine) => void;
   clearCart: () => void;
+  q: string; // what is typed in the search box
+  setQ: (q: string) => void;
 };
 const MerchantCtx = createContext<Ctx | null>(null);
 export const useMerchant = () => {
   const c = useContext(MerchantCtx);
   if (!c) throw new Error("useMerchant outside MerchantShell");
   return c;
-};
-
-const ICONS = {
-  products: "M3 9l9-6 9 6v11H3zM9 20v-6h6v6",
-  cart: "M3 4h2l2.4 11h11L21 8H6.2M9 20h.01M18 20h.01",
-  orders: "M8 4h11v16H5V7zM8 4v3H5M9 11h7M9 15h7",
-  wallet: "M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2",
-  account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6",
 };
 
 export function MerchantShell({ children }: { children: ReactNode }) {
@@ -59,6 +56,12 @@ export function MerchantShell({ children }: { children: ReactNode }) {
   const [tick, setTick] = useState(0);
   const [cart, setCartState] = useState<Cart>(EMPTY);
   const [cartKey, setCartKey] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [lastPath, setLastPath] = useState(path);
+  if (path !== lastPath) {
+    setLastPath(path);
+    if (lastPath === "/merchant/products") setQ(""); // leaving the results clears the search
+  }
 
   useEffect(() => {
     let alive = true;
@@ -109,7 +112,7 @@ export function MerchantShell({ children }: { children: ReactNode }) {
   const clearCart = useCallback(() => setCart(EMPTY), [setCart]);
   const reloadHome = useCallback(() => setTick((t) => t + 1), []);
 
-  const value = useMemo(() => ({ home, homeError, reloadHome, wrongRole, cart, setCart, addToCart, clearCart }), [home, homeError, reloadHome, wrongRole, cart, setCart, addToCart, clearCart]);
+  const value = useMemo(() => ({ home, homeError, reloadHome, wrongRole, cart, setCart, addToCart, clearCart, q, setQ }), [home, homeError, reloadHome, wrongRole, cart, setCart, addToCart, clearCart, q]);
 
   if (wrongRole)
     return (
@@ -123,32 +126,39 @@ export function MerchantShell({ children }: { children: ReactNode }) {
       </div>
     );
 
-  const count = cart.lines.length;
-  const is = (p: string) => (p === "/merchant" ? path === "/merchant" : path.startsWith(p));
+  const is = (p: string) => path === p || (p !== "/merchant" && path.startsWith(`${p}/`));
+  const onProducts = is("/merchant/products");
+  const nav: NavItem[] = [
+    { href: "/merchant", label: "الرئيسية", icon: "home", active: is("/merchant") },
+    { href: "/merchant/products", label: "المنتجات", icon: "products", active: onProducts },
+    { href: "/merchant/cart", label: "السلة", icon: "cart", active: is("/merchant/cart") },
+    { href: "/merchant/orders", label: "الطلبات", icon: "orders", active: is("/merchant/orders") },
+    { href: "/merchant/wallet", label: "محفظتي", icon: "wallet", active: is("/merchant/wallet") || is("/merchant/pay") },
+    { href: "/merchant/account", label: "حسابي", icon: "user", active: is("/merchant/account") },
+  ];
   return (
     <MerchantCtx.Provider value={value}>
       <PushSync />
-      <div className="mx-auto min-h-screen max-w-xl bg-[#faf8fc] pb-24">{children}</div>
-      <BottomNav
-        tabs={[
-          { href: "/merchant", label: "المنتجات", icon: ICONS.products, active: is("/merchant") },
-          { href: "/merchant/cart", label: "السلة", icon: ICONS.cart, active: is("/merchant/cart"), badge: count },
-          { href: "/merchant/orders", label: "أوردراتي", icon: ICONS.orders, active: is("/merchant/orders") },
-          { href: "/merchant/wallet", label: "محفظتي", icon: ICONS.wallet, active: is("/merchant/wallet") || is("/merchant/pay") },
-          { href: "/merchant/account", label: "حسابي", icon: ICONS.account, active: is("/merchant/account") },
-        ]}
-      />
+      <TopBar nav={nav} searchOnPhone={is("/merchant") || onProducts} onProducts={onProducts} />
+      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 lg:pt-8 lg:pb-14">{children}</main>
+      <PhoneNav nav={nav} count={cart.lines.length} />
     </MerchantCtx.Provider>
   );
 }
 
-// "محمد قدري · خصمك 33%"
-export function useSub() {
-  const { home } = useMerchant();
-  if (!home) return "";
+// The bar at the bottom of the phone. Computers have the same links in the header.
+function PhoneNav({ nav, count }: { nav: NavItem[]; count: number }) {
   return (
-    <>
-      {home.name} · <span className={home.discountPct > 0 ? "font-bold text-red-600" : ""}>خصمك {home.discountPct.toLocaleString("ar-EG-u-nu-latn")}%</span>
-    </>
+    <nav aria-label="القايمة" className="no-print pb-safe fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-soft-2 bg-white px-1 pt-1.5 lg:hidden">
+      {nav.map((n) => (
+        <Link key={n.href} href={n.href} aria-current={n.active ? "page" : undefined} className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-xs font-bold ${n.active ? "text-brand" : "text-[#6f687d]"}`}>
+          <span className={`relative grid h-8 w-12 place-items-center rounded-full transition-colors ${n.active ? "bg-soft-2" : ""}`}>
+            <Icon name={n.icon} size={23} />
+            {n.href === "/merchant/cart" && count > 0 && <span className="absolute -top-1 left-0 grid h-[19px] min-w-[19px] place-items-center rounded-full bg-stone px-1 text-[11px] font-extrabold text-[#2b1e00]">{num(count)}</span>}
+          </span>
+          {n.label}
+        </Link>
+      ))}
+    </nav>
   );
 }

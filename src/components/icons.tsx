@@ -26,6 +26,11 @@ const P = {
   upload: "M12 16V4M8 8l4-4 4 4M4 20h16",
   box: "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9",
   chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10",
+  cart: "M3 4h2l2.4 11h11L21 8H6.2M9 20h.01M18 20h.01",
+  wallet: "M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6",
+  phone: "M6 3h4l1.5 5L9 10a12 12 0 0 0 5 5l2-2.5 5 1.5V18a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3",
+  back: "M9 6l6 6-6 6",
   chevron: "M15 6l-6 6 6 6",
 } as const;
 export type IconName = keyof typeof P;

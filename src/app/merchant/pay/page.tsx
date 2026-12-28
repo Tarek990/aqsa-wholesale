@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Box, MBtn, MobileHeader, Note, PhotoPicker } from "@/components/mobile";
+import { EmptyState } from "@/components/empty-state";
+import { Box, MBtn, Note, PhotoPicker } from "@/components/mobile";
 import { DetailSkeleton, LoadError } from "@/components/states";
 import { Field, Input, NumberInput, Select } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { useMerchant } from "../shell";
+import { PageHead } from "../top-bar";
 
 type Method = "instapay" | "wallet" | "cash" | "other";
 
@@ -46,8 +48,8 @@ export default function PayPage() {
   if (!home)
     return (
       <>
-        <MobileHeader title="الدفع" back="/merchant/wallet" />
-        <div className="p-4">{homeError ? <LoadError message={homeError} onRetry={reloadHome} /> : <DetailSkeleton />}</div>
+        <PageHead title="الدفع" back="/merchant/wallet" />
+        <div>{homeError ? <LoadError message={homeError} onRetry={reloadHome} /> : <DetailSkeleton />}</div>
       </>
     );
 
@@ -55,17 +57,12 @@ export default function PayPage() {
   if (home.balance <= 0 && done == null)
     return (
       <>
-        <MobileHeader title="الدفع" back="/merchant/wallet" />
-        <div className="p-4">
-          <Box className="flex flex-col items-center gap-3 p-6 text-center">
-            <strong className="text-lg">مفيش عليك حاجة دلوقتي</strong>
-            {home.balance < 0 && <p className="text-sm text-muted">ليك رصيد عند الشركة {egp(-home.balance)}، وهيتخصم من أوردراتك الجاية.</p>}
-            {home.openOrders > 0 && <p className="text-sm text-muted">عندك أوردرات بـ {egp(home.openOrders)} لسه ما اتجهزتش. هتدفع لما تتجهز.</p>}
-            <Link href="/merchant" className="grid h-[50px] w-full place-items-center rounded-2xl bg-brand-2 font-bold text-white">
-              شوف المنتجات
-            </Link>
-          </Box>
-        </div>
+        <PageHead title="الدفع" back="/merchant/wallet" />
+        <EmptyState art="paid" title="مفيش عليك حاجة دلوقتي" action={{ href: "/merchant/products", label: "تصفّح المنتجات" }}>
+          {home.balance < 0 && `ليك رصيد عند الشركة ${egp(-home.balance)}، وهيتخصم من أوردراتك الجاية. `}
+          {home.openOrders > 0 && `عندك أوردرات بـ ${egp(home.openOrders)} لسه ما اتجهزتش. هتدفع لما تتجهز.`}
+          {home.balance === 0 && home.openOrders <= 0 && "حسابك متسدّد بالكامل."}
+        </EmptyState>
       </>
     );
 
@@ -75,8 +72,8 @@ export default function PayPage() {
 
   return (
     <>
-      <MobileHeader title="الدفع" back="/merchant/wallet" />
-      <div className="flex flex-col gap-3.5 p-4">
+      <PageHead title="الدفع" back="/merchant/wallet" />
+      <div className="mx-auto flex max-w-xl flex-col gap-3.5">
         <div className="flex flex-col gap-1 rounded-3xl bg-brand p-4 text-white">
           <span className="text-sm opacity-85">إجمالي الباقي عليك</span>
           <strong className="text-[28px] font-extrabold">{egp(home?.balance ?? null)}</strong>

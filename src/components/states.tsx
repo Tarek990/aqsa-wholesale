@@ -32,7 +32,7 @@ export function ListSkeleton({ rows = 5 }: { rows?: number }) {
 
 export function ProductGridSkeleton() {
   return (
-    <Wrap className="grid grid-cols-2 gap-3">
+    <Wrap className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5">
       {times(6).map((i) => (
         <div key={i} className="flex flex-col gap-2 rounded-2xl border border-soft-2 bg-white p-2.5">
           <Bone className="h-24 w-full rounded-xl" />

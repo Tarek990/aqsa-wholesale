@@ -1,20 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Box, Center, MBtn, MobileHeader, Note, Stepper, UNIT_AR } from "@/components/mobile";
+import { EmptyState } from "@/components/empty-state";
+import { Box, MBtn, Note, Stepper, UNIT_AR } from "@/components/mobile";
 import { api, ApiClientError, egp, num } from "@/lib/api-client";
 import { ListSkeleton, LoadError } from "@/components/states";
 import { toast } from "@/lib/toast";
 import { useData } from "@/lib/use-data";
-import type { Catalog } from "../catalog-ui";
-import { useMerchant, useSub } from "../shell";
+import { ProductArt, type Catalog } from "../catalog-ui";
+import { useMerchant } from "../shell";
+import { PageHead } from "../top-bar";
 import { useQuote } from "../use-quote";
 
 export default function CartPage() {
   const { cart, setCart, clearCart, reloadHome } = useMerchant();
-  const sub = useSub();
   const router = useRouter();
   const { data, error: loadError, loading, reload } = useData<Catalog>("/api/merchant/catalog");
   const [busy, setBusy] = useState(false);
@@ -57,8 +57,9 @@ export default function CartPage() {
 
   return (
     <>
-      <MobileHeader title={editing ? `تعديل أوردر #${num(cart.editingNumber)}` : "السلة"} sub={sub} />
-      <div className="flex flex-col gap-3 p-4">
+      <PageHead title={editing ? `تعديل أوردر #${num(cart.editingNumber)}` : "السلة"} sub={cart.lines.length > 0 && `${num(cart.lines.length)} صنف`} />
+      <div className={cart.lines.length ? "flex flex-col gap-3 lg:grid lg:grid-cols-[1fr_360px] lg:items-start lg:gap-6" : ""}>
+        <div className="flex min-w-0 flex-col gap-3">
         {editing && (
           <Note tone="brand">
             بتعدّل أوردر #{num(cart.editingNumber)}. ضيف أو شيل أصناف وبعدين دوس «حفظ التعديل».{" "}
@@ -68,12 +69,9 @@ export default function CartPage() {
           </Note>
         )}
         {!cart.lines.length && (
-          <Center>
-            السلة فاضية.{" "}
-            <Link href="/merchant" className="font-bold text-brand underline">
-              ضيف منتجات
-            </Link>
-          </Center>
+          <EmptyState art="cart" title="السلة فاضية" action={{ href: "/merchant/products", label: "تصفّح المنتجات" }}>
+            ضيف المنتجات اللي محتاجها، وهتلاقيها هنا جاهزة للطلب.
+          </EmptyState>
         )}
         {!!cart.notice?.length && (
           <Note>
@@ -89,15 +87,16 @@ export default function CartPage() {
         {cart.lines.length > 0 && !data && !loadError && <ListSkeleton rows={cart.lines.length} />}
         {data && lines.map((l) => (
           <Box key={`${l.productId}:${l.unit}`} className="flex flex-col gap-2.5 p-3.5">
-            <div className="flex justify-between gap-2">
-              <div className="flex flex-col">
-                <strong className="text-[15px]">{l.p?.name ?? "منتج مبقاش متاح"}</strong>
+            <div className="flex items-start gap-3">
+              <ProductArt name={l.p?.name ?? ""} imageUrl={l.p?.imageUrl ?? null} className="size-18 shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1">
+                <strong className="text-base leading-snug">{l.p?.name ?? "منتج مبقاش متاح"}</strong>
                 <span className="text-[13px] text-muted">
                   {UNIT_AR[l.unit]}
                   {qLine(l.i) ? ` · ${egp(qLine(l.i)!.unitNet)} للوحدة` : ""}
                 </span>
               </div>
-              <button onClick={() => remove(l.i)} aria-label="شيل من السلة" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#f7f2fa]">
+              <button onClick={() => remove(l.i)} aria-label="شيل من السلة" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f7f2fa]">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8a3b3b" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
                 </svg>
@@ -126,8 +125,9 @@ export default function CartPage() {
             {qLine(l.i)?.aboveMax && <span className="text-[13px] font-bold text-bad">{qLine(l.i)!.maxMessage} قلّل الكمية عشان تكمّل.</span>}
           </Box>
         ))}
+        </div>
         {cart.lines.length > 0 && (
-          <>
+          <div className="flex flex-col gap-3 lg:sticky lg:top-24">
             <label className="flex flex-col gap-1.5">
               <span className="text-sm font-bold">ملاحظة للمخزن (اختياري)</span>
               <textarea
@@ -168,7 +168,7 @@ export default function CartPage() {
             <MBtn onClick={checkout} disabled={busy || missing.length > 0 || !data || overMax || !!quote?.limitMessage}>
               {busy ? "لحظة…" : editing ? `حفظ التعديل على أوردر #${num(cart.editingNumber)}` : "إتمام الطلب"}
             </MBtn>
-          </>
+          </div>
         )}
       </div>
     </>
