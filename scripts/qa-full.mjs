@@ -122,7 +122,7 @@ const mAId = r.data?.id;
 r = await admin("POST", "/api/admin/merchants", { name: "تاجر اختبار ب", phone: phoneOf(4), password: "Merch#1234", discountPct: 0 });
 const mBId = r.data?.id;
 r = await admin("POST", "/api/admin/merchants", { name: "تاجر مكرر", phone: phoneOf(1), password: "Merch#1234" });
-check("MER-02", "merchant with a storekeeper's phone -> refused", r.status === 409 || r.status === 400, r.body);
+check("MER-02", "merchant with a storekeeper's phone -> refused, says it is a storekeeper's", r.status === 409 && /أمناء المخزن/.test(r.err?.message) && !!r.err?.fields?.phone, r.body);
 r = await admin("POST", "/api/admin/merchants", { name: "تاجر", phone: phoneOf(5), password: "Merch#1234", discountPct: 150 });
 check("MER-03", "discount 150% -> 400", r.status === 400 && r.err?.fields?.discountPct, r.body);
 r = await admin("POST", "/api/admin/merchants", { name: "تاجر", phone: phoneOf(5), password: "Merch#1234", creditLimit: -5 });

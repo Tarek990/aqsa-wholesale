@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { ArchAvatar } from "@/components/brand";
 import { Icon } from "@/components/icons";
-import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, NumberInput, PageHead, PasswordInput, RowMenu, SearchInput, Select, Tabs } from "@/components/ui";
+import { Alert, Button, Card, Chip, Confirm, Empty, Field, Input, Loading, Modal, NumberInput, PageHead, PasswordInput, RowMenu, SearchInput, Tabs } from "@/components/ui";
 import { api, ApiClientError, egp } from "@/lib/api-client";
 import { useData } from "@/lib/use-data";
 import { LoadError } from "@/components/states";
 import { openPdf, sendPdf } from "@/lib/pdf-client";
 import { toast } from "@/lib/toast";
 import { PasswordDialog } from "@/components/password-dialog";
+import { ProductPicker, type PickerProduct } from "@/components/product-picker";
 
 type Merchant = {
   id: string;
@@ -31,7 +32,6 @@ type MerchantDetail = Merchant & {
   specialDiscounts: { productId: string; productName: string; discountPct: number }[];
   openOrderList: { id: string; number: number; status: string }[];
 };
-type Product = { id: string; name: string; size: string | null };
 
 export default function MerchantsPage() {
   const [q, setQ] = useState("");
@@ -157,7 +157,10 @@ export default function MerchantsPage() {
       {editing && (
         <MerchantForm
           initial={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            reload();
+          }}
           onSaved={(msg) => {
             setEditing(null);
             toast.ok(msg);
@@ -224,12 +227,15 @@ function MerchantForm({
     creditLimit: initial?.creditLimit == null ? "" : String(initial.creditLimit),
   });
   const [specials, setSpecials] = useState(
-    (initial?.specialDiscounts ?? []).map((s) => ({ productId: s.productId, discountPct: String(s.discountPct) })),
+    (initial?.specialDiscounts ?? []).map((s) => ({ categoryId: "", productId: s.productId, discountPct: String(s.discountPct) })),
   );
-  const { data: products } = useData<Product[]>("/api/admin/products");
+  const { data: products } = useData<PickerProduct[]>("/api/admin/products");
   const [err, setErr] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // The merchant is saved first, then his special discounts. If only the second part fails,
+  // trying again updates the same merchant instead of adding him twice.
+  const [savedId, setSavedId] = useState(initial?.id ?? null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setF({ ...f, [k]: e.target.value });
 
@@ -246,15 +252,16 @@ function MerchantForm({
       notes: f.notes,
       discountPct: Number(f.discountPct || 0),
       creditLimit: f.creditLimit.trim() === "" ? null : Number(f.creditLimit),
-      ...(initial ? {} : { password: f.password }),
+      ...(savedId ? {} : { password: f.password }),
     };
     const items = specials
       .filter((s) => s.productId)
       .map((s) => ({ productId: s.productId, discountPct: Number(s.discountPct || 0) }));
     try {
-      const saved = initial
-        ? await api<MerchantDetail>("PATCH", `/api/admin/merchants/${initial.id}`, payload)
+      const saved = savedId
+        ? await api<MerchantDetail>("PATCH", `/api/admin/merchants/${savedId}`, payload)
         : await api<MerchantDetail>("POST", "/api/admin/merchants", payload);
+      setSavedId(saved.id);
       await api("PUT", `/api/admin/merchants/${saved.id}/special-discounts`, { items });
       onSaved(initial ? `اتحفظت بيانات ${saved.name}.` : `اتضاف ${saved.name}. يقدر يدخل برقم موبايله والباسورد اللي كتبته.`);
     } catch (e) {
@@ -308,27 +315,22 @@ function MerchantForm({
           <p className="mb-3 text-xs text-muted">المنتجات دي هتاخد النسبة دي بدل نسبته العادية. الباقي يفضل على النسبة العادية.</p>
           <div className="flex flex-col gap-2">
             {specials.map((s, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Select
-                  value={s.productId}
-                  onChange={(e) => setSpecials(specials.map((x, j) => (j === i ? { ...x, productId: e.target.value } : x)))}
-                >
-                  <option value="">اختار منتج</option>
-                  {(products ?? [])
-                    .filter((p) => p.id === s.productId || !used.has(p.id))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                        {p.size ? ` — ${p.size}` : ""}
-                      </option>
-                    ))}
-                </Select>
+              <div key={i} className="flex flex-wrap items-center gap-2 max-sm:border-b max-sm:border-line max-sm:pb-3 sm:flex-nowrap">
+                <ProductPicker
+                  products={products}
+                  value={s}
+                  taken={used}
+                  required={s.discountPct !== ""}
+                  onChange={(v) => setSpecials(specials.map((x, j) => (j === i ? { ...x, ...v } : x)))}
+                />
                 <NumberInput
                   decimals={2}
+                  placeholder="الخصم"
+                  required={s.categoryId !== "" || s.productId !== ""}
                   className="!w-28"
                   value={s.discountPct}
                   onValue={(v) => setSpecials(specials.map((x, j) => (j === i ? { ...x, discountPct: v } : x)))}
-                  aria-label="النسبة"
+                  aria-label="نسبة الخصم"
                 />
                 <span className="text-sm text-muted">%</span>
                 <Button type="button" size="sm" kind="ghost" onClick={() => setSpecials(specials.filter((_, j) => j !== i))}>
@@ -340,7 +342,7 @@ function MerchantForm({
               <p className="text-xs text-muted">مفيش منتجات لسه. ضيف منتجات الأول من صفحة المنتجات.</p>
             ) : (
               <div>
-                <Button type="button" size="sm" kind="soft" onClick={() => setSpecials([...specials, { productId: "", discountPct: "" }])}>
+                <Button type="button" size="sm" kind="soft" onClick={() => setSpecials([...specials, { categoryId: "", productId: "", discountPct: "" }])}>
                   + خصم خاص لمنتج
                 </Button>
               </div>

@@ -19,7 +19,7 @@ export const errors = {
   unauthorized: () => new ApiError(401, "unauthorized", "لازم تسجّل دخول الأول."),
   forbidden: () => new ApiError(403, "forbidden", "مش مسموحلك تعمل ده."),
   notFound: (what = "العنصر") => new ApiError(404, "not_found", `${what} مش موجود.`),
-  conflict: (message: string) => new ApiError(409, "conflict", message),
+  conflict: (message: string, fields?: Record<string, string>) => new ApiError(409, "conflict", message, fields),
   badRequest: (message: string, fields?: Record<string, string>) => new ApiError(400, "bad_request", message, fields),
   tooMany: () => new ApiError(429, "too_many_requests", "محاولات كتير غلط. استنى 10 دقايق وجرّب تاني."),
 };

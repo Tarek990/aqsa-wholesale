@@ -45,6 +45,17 @@ export const specialDiscounts = z.object({
     .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, "نفس المنتج متكرر."),
 });
 
+// One phone number = one account, whatever its type. Says who has it and where to find him.
+async function assertPhoneFree(phone: string | undefined, exceptId?: string) {
+  if (phone === undefined) return;
+  const db = await getDb();
+  const [u] = await db.select({ id: users.id, name: users.name, role: users.role, active: users.active }).from(users).where(eq(users.phone, phone));
+  if (!u || u.id === exceptId) return;
+  const where = { admin: "وده حساب الأدمن", merchant: "وهتلاقيه في صفحة التجار", storekeeper: "وهتلاقيه في صفحة أمناء المخزن" }[u.role];
+  const message = `الرقم ده متسجّل باسم «${u.name}»${u.active ? "" : " (حسابه موقوف)"}، ${where}. اكتب رقم تاني.`;
+  throw errors.conflict(message, { phone: message });
+}
+
 /* ───────────── Merchants ───────────── */
 
 // What the merchant owes: prepared orders minus approved payments (piasters).
@@ -170,6 +181,7 @@ export async function getMerchant(id: string) {
 }
 
 export async function createMerchant(actorId: string, input: z.infer<typeof merchantCreate>) {
+  await assertPhoneFree(input.phone);
   const db = await getDb();
   const id = await db.transaction(async (tx) => {
     const [u] = await tx
@@ -193,6 +205,7 @@ export async function createMerchant(actorId: string, input: z.infer<typeof merc
 export async function updateMerchant(actorId: string, id: string, input: z.infer<typeof merchantUpdate>) {
   const db = await getDb();
   await getMerchant(id);
+  await assertPhoneFree(input.phone, id);
   await db.transaction(async (tx) => {
     const userPatch: Partial<typeof users.$inferInsert> = {};
     if (input.name !== undefined) userPatch.name = input.name;
@@ -342,6 +355,7 @@ export async function listStaff() {
 }
 
 export async function createStaff(actorId: string, input: z.infer<typeof staffCreate>) {
+  await assertPhoneFree(input.phone);
   const db = await getDb();
   const [u] = await db
     .insert(users)
@@ -354,6 +368,7 @@ export async function createStaff(actorId: string, input: z.infer<typeof staffCr
 export async function updateStaff(actorId: string, id: string, input: z.infer<typeof staffUpdate>) {
   const db = await getDb();
   await getAccount(id, "storekeeper");
+  await assertPhoneFree(input.phone, id);
   const [u] = await db.update(users).set(input).where(eq(users.id, id)).returning();
   await audit(db, actorId, "update", "storekeeper", id, input);
   return shapeStaff(u);
